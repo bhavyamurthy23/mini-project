@@ -236,3 +236,4 @@ venv/
 .env
 # Ignore uploaded patient documents
 uploads/
+.venv-ai/
