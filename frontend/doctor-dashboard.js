@@ -302,14 +302,29 @@ document.getElementById("closeDetails")
 // ======================================
 
 document.getElementById("logoutButton")
-    .addEventListener("click", function () {
+    .addEventListener("click", async function () {
 
         const confirmed = confirm(
             "Are you sure you want to leave the Doctor Portal?"
         );
 
         if (confirmed) {
-            window.location.href = "/doctor-login.html";
+            try {
+                const response = await fetch("/api/doctor/logout", {
+                    method: "POST",
+                    credentials: "same-origin"
+                });
+
+                if (response.ok) {
+                    window.location.href = "/doctor-login.html";
+                } else {
+                    alert("Logout failed. Please try again.");
+                }
+
+            } catch (error) {
+                alert("Unable to connect to the server.");
+                console.error("Logout error:", error);
+            }
         }
     });
 

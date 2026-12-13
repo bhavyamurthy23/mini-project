@@ -186,6 +186,7 @@ async function loadMedicalHistory() {
 // LOAD UPLOADED DOCUMENTS
 // ==========================================
 
+
 async function loadDocuments() {
 
     const container =
@@ -197,16 +198,13 @@ async function loadDocuments() {
             `/api/patients/${patientId}/documents`
         );
 
-        // Get uploaded documents from API
         const documents = getArray(data, "documents");
 
         container.replaceChildren();
 
         if (documents.length === 0) {
-
             container.textContent =
                 "No uploaded documents available.";
-
             return;
         }
 
@@ -216,17 +214,25 @@ async function loadDocuments() {
             item.className = "document-item";
 
             const name = document.createElement("span");
-
             name.textContent =
                 medicalDoc.file_name || "Unnamed document";
 
             const tag = document.createElement("span");
             tag.className = "file-tag";
-
             tag.textContent =
                 medicalDoc.document_type || "Medical Document";
 
-            item.append(name, tag);
+            const viewLink = document.createElement("a");
+
+            viewLink.href =
+                `/api/documents/${medicalDoc.document_id}/view`;
+
+            viewLink.textContent = "View / Download";
+            viewLink.target = "_blank";
+            viewLink.rel = "noopener noreferrer";
+
+            item.append(name, tag, viewLink);
+
             container.appendChild(item);
 
         });
@@ -237,6 +243,7 @@ async function loadDocuments() {
             "Unable to load documents: " + error.message;
     }
 }
+
 // ==========================================
 // LOAD AI SUMMARY
 // ==========================================
@@ -370,6 +377,49 @@ async function loadPreviousReview() {
 }
 
 // ==========================================
+// GENERATE AI SUMMARY
+// ==========================================
+
+const generateSummaryButton =
+    document.getElementById("generateSummaryButton");
+
+generateSummaryButton.addEventListener("click", async function() {
+
+    const message =
+        document.getElementById("generateSummaryMessage");
+
+    generateSummaryButton.disabled = true;
+    generateSummaryButton.textContent = "Generating...";
+    message.textContent = "";
+
+    try {
+
+        const result = await apiRequest(
+            `/api/patients/${patientId}/generate-summary`,
+            {
+                method: "POST"
+            }
+        );
+
+        message.textContent =
+            "AI summary generated successfully!";
+
+        await loadAISummary();
+
+    } catch (error) {
+
+        message.textContent =
+            "Unable to generate summary: " + error.message;
+
+    } finally {
+
+        generateSummaryButton.disabled = false;
+        generateSummaryButton.textContent = "Generate AI Summary";
+    }
+});
+
+
+// ==========================================
  // SAVE DOCTOR REVIEW
  // ==========================================
 
@@ -476,6 +526,68 @@ reviewForm.addEventListener("submit", async function(event) {
         submitButton.textContent = "Save Doctor Review";
     }
 });
+
+// ==========================================
+// SAVE NEW MEDICAL HISTORY
+// ==========================================
+
+const addHistoryForm = document.getElementById("addHistoryForm");
+
+addHistoryForm.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const historyText =
+        document.getElementById("newHistory").value.trim();
+
+    const historyMessage =
+        document.getElementById("historyMessage");
+
+    if (!historyText) {
+        historyMessage.textContent = "Please enter medical history.";
+        return;
+    }
+
+    const saveButton =
+        document.getElementById("saveHistoryButton");
+
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+
+    try {
+
+        const result = await apiRequest(
+            `/api/patients/${patientId}/history`,
+            {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify({
+                    history_text: historyText
+                })
+            }
+        );
+
+        historyMessage.textContent =
+            "Medical history saved successfully!";
+
+        addHistoryForm.reset();
+
+        await loadMedicalHistory();
+
+    } catch (error) {
+
+        historyMessage.textContent =
+            "Unable to save history: " + error.message;
+
+    } finally {
+
+        saveButton.disabled = false;
+        saveButton.textContent = "Save Medical History";
+    }
+});
+
 // ==========================================
 // INITIALIZE PAGE
 // ==========================================

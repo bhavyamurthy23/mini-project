@@ -1,5 +1,6 @@
 from datetime import date
 import re
+from functools import wraps
 from flask import Flask, request, jsonify, send_from_directory, session
 from werkzeug.security import generate_password_hash, check_password_hash
 import os
@@ -20,6 +21,23 @@ DOCTOR_EMAIL = "doctor@medikiosk.com"
 
 DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$HGbE543VHwnnrVIv$d40589cb5fc46105bde10e38bfb716310e4f91d452d8d753f1b76b51c7c3d3fb"
 
+# ======================================
+# DOCTOR SESSION AUTHENTICATION
+# ======================================
+
+def doctor_required(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+
+        if not session.get("doctor_email"):
+            return jsonify({
+                "error": "Unauthorized. Please login as a doctor."
+            }), 401
+
+        return func(*args, **kwargs)
+
+    return wrapper
+
 # Medical document upload settings
 UPLOAD_FOLDER = os.path.join("uploads", "medical_documents")
 os.makedirs(UPLOAD_FOLDER, exist_ok=True)
@@ -38,6 +56,19 @@ def home():
 
 @app.route("/<path:filename>")
 def frontend_pages(filename):
+
+    protected_pages = [
+        "doctor-dashboard.html",
+        "doctor-review.html"
+    ]
+
+    if filename in protected_pages:
+        if not session.get("doctor_email"):
+            return send_from_directory(
+                "frontend",
+                "doctor-login.html"
+            )
+
     return send_from_directory("frontend", filename)
 
 CORS(app)
@@ -136,13 +167,14 @@ def register_patient():
 
 # Get all patients API
 @app.route("/api/patients", methods=["GET"])
+@doctor_required
 def get_all_patients():
-
     patients = database.get_patients()
 
     return jsonify(patients)
 
 @app.route("/api/patients/<int:patient_id>", methods=["GET"])
+@doctor_required
 def get_single_patient(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -155,6 +187,7 @@ def get_single_patient(patient_id):
 # Submit patient medical history
 @app.route("/api/patients/<int:patient_id>/history",
            methods=["POST"])
+@doctor_required
 def submit_history(patient_id):
 
     # Check whether patient exists
@@ -195,6 +228,7 @@ def submit_history(patient_id):
 # Retrieve patient medical history
 @app.route("/api/patients/<int:patient_id>/history",
            methods=["GET"])
+@doctor_required
 def retrieve_history(patient_id):
 
     patients = database.get_patients()
@@ -218,6 +252,7 @@ def retrieve_history(patient_id):
 # ==========================================
 # Save Doctor Review API
 @app.route("/api/patients/<int:patient_id>/review", methods=["POST"])
+@doctor_required
 def save_patient_review(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -264,6 +299,7 @@ def save_patient_review(patient_id):
 
 # Retrieve Doctor Review API
 @app.route("/api/patients/<int:patient_id>/review", methods=["GET"])
+@doctor_required
 def get_patient_review(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -287,6 +323,7 @@ def get_patient_review(patient_id):
     "/api/patients/<int:patient_id>/generate-summary",
     methods=["POST"]
 )
+@doctor_required
 def generate_patient_summary(patient_id):
 
     # Check whether patient exists
@@ -355,6 +392,7 @@ def generate_patient_summary(patient_id):
     "/api/patients/<int:patient_id>/summaries",
     methods=["GET"]
 )
+@doctor_required
 def get_patient_summaries(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -378,6 +416,7 @@ def get_patient_summaries(patient_id):
     "/api/patients/<int:patient_id>/documents",
     methods=["POST"]
 )
+@doctor_required
 def upload_medical_document(patient_id):
 
     # Check whether patient exists
@@ -455,6 +494,7 @@ def upload_medical_document(patient_id):
     "/api/patients/<int:patient_id>/documents",
     methods=["GET"]
 )
+@doctor_required
 def get_patient_documents(patient_id):
 
     # Check whether patient exists
@@ -469,6 +509,59 @@ def get_patient_documents(patient_id):
         "patient_id": patient_id,
         "documents": documents
     }), 200
+
+# ======================================
+# VIEW / DOWNLOAD MEDICAL DOCUMENT
+# ======================================
+
+
+# ======================================
+# VIEW / DOWNLOAD MEDICAL DOCUMENT
+# ======================================
+
+@app.route(
+    "/api/documents/<int:document_id>/view",
+    methods=["GET"]
+)
+@doctor_required
+def view_medical_document(document_id):
+
+    # Find document using its ID
+    document = None
+
+    patients = database.get_patients()
+
+    for patient in patients:
+        documents = database.get_medical_documents(
+            patient["id"]
+        )
+
+        for item in documents:
+            if item["document_id"] == document_id:
+                document = item
+                break
+
+        if document:
+            break
+
+    if document is None:
+        return jsonify({
+            "error": "Document not found"
+        }), 404
+
+    file_path = document["file_path"]
+
+    if not os.path.isfile(file_path):
+        return jsonify({
+            "error": "PDF file not found on server"
+        }), 404
+
+    return send_from_directory(
+        os.path.dirname(file_path),
+        os.path.basename(file_path),
+        as_attachment=False
+    )
+
 # ======================================
 # SAVE PATIENT CONSENT API
 # ======================================
@@ -477,6 +570,7 @@ def get_patient_documents(patient_id):
     "/api/patients/<int:patient_id>/consent",
     methods=["POST"]
 )
+@doctor_required
 def save_patient_consent(patient_id):
 
     # Check whether patient exists
@@ -524,6 +618,7 @@ def save_patient_consent(patient_id):
     "/api/patients/<int:patient_id>/consent",
     methods=["GET"]
 )
+@doctor_required
 def get_patient_consent(patient_id):
 
     # Check whether patient exists
@@ -546,6 +641,7 @@ def get_patient_consent(patient_id):
     "/api/patients/<int:patient_id>/alerts",
     methods=["POST"]
 )
+@doctor_required
 def save_patient_alert(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -600,6 +696,7 @@ def save_patient_alert(patient_id):
     "/api/patients/<int:patient_id>/alerts",
     methods=["GET"]
 )
+@doctor_required
 def get_patient_alerts(patient_id):
 
     patient = database.get_patient(patient_id)
@@ -646,6 +743,14 @@ def doctor_login():
             "name": "Demo Doctor",
             "email": email
         }
+    }), 200
+@app.route("/api/doctor/logout", methods=["POST"])
+@doctor_required
+def doctor_logout():
+    session.pop("doctor_email", None)
+
+    return jsonify({
+        "message": "Doctor logged out successfully"
     }), 200
 if __name__ == "__main__":
     app.run(debug=True)

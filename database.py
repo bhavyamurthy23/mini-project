@@ -194,6 +194,7 @@ def get_history(patient_id):
 # SAVE DOCTOR REVIEW
 # ======================================
 
+
 def save_doctor_review(patient_id, summary_id, doctor_notes):
 
     connection = get_connection()
@@ -209,19 +210,40 @@ def save_doctor_review(patient_id, summary_id, doctor_notes):
         if not summary:
             return False
 
-        # Save a new review linked to this AI summary
-        connection.execute("""
-            INSERT INTO Doctor_Reviews (
-                patient_id,
-                summary_id,
-                review_status,
-                doctor_comments,
-                reviewed_at
-            )
-            VALUES (?, ?, 'Reviewed', ?, CURRENT_TIMESTAMP)
-        """, (patient_id, summary_id, doctor_notes))
+        # Check whether a review already exists
+        existing_review = connection.execute("""
+            SELECT review_id
+            FROM Doctor_Reviews
+            WHERE patient_id = ? AND summary_id = ?
+            ORDER BY review_id DESC
+            LIMIT 1
+        """, (patient_id, summary_id)).fetchone()
 
-        # Update the AI summary review status
+        if existing_review:
+            # Update existing review
+            connection.execute("""
+                UPDATE Doctor_Reviews
+                SET
+                    review_status = 'Reviewed',
+                    doctor_comments = ?,
+                    reviewed_at = CURRENT_TIMESTAMP
+                WHERE review_id = ?
+            """, (doctor_notes, existing_review["review_id"]))
+
+        else:
+            # Insert new review
+            connection.execute("""
+                INSERT INTO Doctor_Reviews (
+                    patient_id,
+                    summary_id,
+                    review_status,
+                    doctor_comments,
+                    reviewed_at
+                )
+                VALUES (?, ?, 'Reviewed', ?, CURRENT_TIMESTAMP)
+            """, (patient_id, summary_id, doctor_notes))
+
+        # Update AI summary status
         connection.execute("""
             UPDATE AI_Summaries
             SET review_status = 'Reviewed'

@@ -234,3 +234,5 @@ venv/
 
 # Environment secrets
 .env
+# Ignore uploaded patient documents
+uploads/

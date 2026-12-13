@@ -71,6 +71,33 @@
             <p>Loading medical history...</p>
         </div>
     </section>
+
+<!-- ADD MEDICAL HISTORY -->
+<section class="card">
+    <h2>Add Medical History</h2>
+
+    <form id="addHistoryForm">
+
+        <label for="newHistory">
+            Patient Medical History *
+        </label>
+
+        <textarea
+            id="newHistory"
+            rows="5"
+            placeholder="Enter symptoms, duration, allergies, medications and previous illnesses..."
+            required
+        ></textarea>
+
+        <button type="submit" id="saveHistoryButton">
+            Save Medical History
+        </button>
+
+        <p id="historyMessage"></p>
+
+    </form>
+</section>
+
     <!-- PREVIOUS DOCTOR REVIEW -->
     <section class="card" id="previousReviewCard" hidden>
     <h2>Previous Doctor Review</h2>
@@ -102,6 +129,11 @@
         </div>
 
         <p id="summaryInfo" class="note"></p>
+        <button type="button" id="generateSummaryButton">
+    Generate AI Summary
+</button>
+
+<p id="generateSummaryMessage"></p>
     </section>
 
     <!-- DOCTOR REVIEW -->
