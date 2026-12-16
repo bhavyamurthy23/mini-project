@@ -9,6 +9,10 @@ from werkzeug.utils import secure_filename
 from flask_cors import CORS
 import database
 import ai_processor
+from ai_module.ocr.multilingual_ocr import extract_text
+from ai_module.voice_module.translator import translate_to_english
+from ai_module.nlp.medical_extraction import extract_medical_info
+from ai_module.summarization.medical_summary import generate_medical_summary
 
 app = Flask(__name__)
 # Doctor demo login configuration
@@ -19,10 +23,7 @@ app.secret_key = os.environ.get(
 
 DOCTOR_EMAIL = "doctor@medikiosk.com"
 
-DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$HGbE543VHwnnrVIv$d40589cb5fc46105bde10e38bfb716310e4f91d452d8d753f1b76b51c7c3d3fb"
-
-# ======================================
-# DOCTOR SESSION AUTHENTICATION
+DOCTOR_PASSWORD_HASH = "pbkdf2:sha256:260000$AxS6MiaVWjZDQ6Ql$06eea1e4830a20f2786f48d0b6b8d8bd63ba262e04615e3732d5ab0c518b8b97"# DOCTOR SESSION AUTHENTICATION
 # ======================================
 
 def doctor_required(func):
@@ -417,6 +418,7 @@ def get_patient_summaries(patient_id):
     methods=["POST"]
 )
 @doctor_required
+
 def upload_medical_document(patient_id):
 
     # Check whether patient exists
@@ -445,16 +447,60 @@ def upload_medical_document(patient_id):
     if extension not in ALLOWED_EXTENSIONS:
         return jsonify({"error": "File type not allowed"}), 400
 
+    # Get selected language
+    language = request.form.get("language", "english").strip().lower()
+
+    if language not in {"english", "kannada", "hindi"}:
+        return jsonify({"error": "Unsupported report language"}), 400
+
     # Create unique filename
     stored_name = f"{uuid.uuid4().hex}_{safe_name}"
-
     file_path = os.path.join(UPLOAD_FOLDER, stored_name)
 
-    # Save file
+    # Save uploaded file
     file.save(file_path)
 
     try:
-        # Save document details in database
+        extracted_text = None
+        english_text = None
+        medical_info = None
+        summary = None
+
+        # Run OCR only for supported image files
+        if extension in {"png", "jpg", "jpeg"}:
+
+            app.logger.info(
+                "Starting %s OCR for %s",
+                language,
+                safe_name
+            )
+
+            extracted_text = extract_text(file_path, language)
+
+            if not extracted_text or not extracted_text.strip():
+                raise ValueError("No text detected in uploaded report")
+                        # Step 2: Translate report into English
+            if language == "english":
+                english_text = extracted_text
+            elif language == "kannada":
+                english_text = translate_to_english(
+                    extracted_text, "kn-IN"
+                )
+            elif language == "hindi":
+                english_text = translate_to_english(
+                    extracted_text, "hi-IN"
+                )
+
+            if not english_text:
+                raise ValueError("Medical report translation failed")
+
+            # Step 3: Extract medical information
+            medical_info = extract_medical_info(english_text)
+
+            # Step 4: Generate medical summary draft
+            summary = generate_medical_summary(medical_info)
+
+        # Save document details and original OCR text
         document_type = request.form.get("document_type") or None
         document_date = request.form.get("document_date") or None
 
@@ -463,26 +509,32 @@ def upload_medical_document(patient_id):
             safe_name,
             document_type,
             file_path,
-            None,
+            extracted_text,
             document_date
         )
 
         return jsonify({
-            "message": "Medical document uploaded successfully",
-            "document_id": document_id,
-            "patient_id": patient_id,
-            "file_name": safe_name
-        }), 201
+    "message": "Medical document uploaded successfully",
+    "document_id": document_id,
+    "patient_id": patient_id,
+    "file_name": safe_name,
+    "language": language,
+    "extracted_text": extracted_text,
+    "english_text": english_text if extracted_text else None,
+    "medical_info": medical_info if extracted_text else None,
+    "summary": summary if extracted_text else None,
+    "review_status": "Pending doctor review"
+}), 201
 
     except Exception:
-        # Remove uploaded file if database saving fails
+        # Remove uploaded file if processing or saving fails
         if os.path.exists(file_path):
             os.remove(file_path)
 
         app.logger.exception("Medical document upload failed")
 
         return jsonify({
-            "error": "Unable to save medical document"
+            "error": "Unable to process or save medical document"
         }), 500
 
 

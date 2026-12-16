@@ -13,10 +13,10 @@ def extract_medical_info(text):
 
     # Patient name
     name_patterns = [
-        r"\bmy name is\s+(.+?)(?=\s+(?:I am|I'm|aged|I have)|[.!?]|$)",
-        r"\b(?:patient name|name)\s*[:;]\s*(.+?)(?=\s+(?:age|symptoms|duration|medicine)\s*[:;]|[.!?]|$)",
-        r"\b(?:I'm|I am|this is)\s+([A-Za-z]+)\s*(?=,|[.!?]|$)"
-    ]
+    r"\bmy name is\s+(.+?)(?=\s+(?:I am|I'm|aged|I have)|[.!?]|$)",
+    r"\b(?:patient name|name)\s*[:;]\s*(.+?)(?=\s+(?:age|ayu|symptoms|duration|medicine|medication)\s*[:;]|[.!?]|$)",
+    r"\b(?:I'm|I am|this is)\s+([A-Za-z]+)\s*(?=,|[.!?]|$)"
+]
 
     for pattern in name_patterns:
         match = re.search(pattern, text, re.I)
@@ -26,7 +26,7 @@ def extract_medical_info(text):
 
     # Age
     age_patterns = [
-        r"\bage\s*[:;]\s*(\d{1,3})",
+        r"\b(?:age|ayu)\s*[:;]\s*(\d{1,3})",
         r"\baged?\s+(\d{1,3})",
         r"\b(?:I am|I'm)\s+(\d{1,3})(?:\s+years?\s+old)?"
     ]
