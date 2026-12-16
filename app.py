@@ -8,7 +8,7 @@ import uuid
 from werkzeug.utils import secure_filename
 from flask_cors import CORS
 import database
-import ai_processor
+from ai_module import ai_processor
 from ai_module.ocr.multilingual_ocr import extract_text
 from ai_module.document_extraction import extract_document_text
 from ai_module.voice_module.translator import translate_to_english

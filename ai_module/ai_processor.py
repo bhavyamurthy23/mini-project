@@ -216,28 +216,30 @@ def generate_summary(history_text):
 
     for clause in clauses:
 
-        # Allergy extraction
+                # Allergy extraction
 
         if re.fullmatch(
             r"(?:no known allergies|no allergies)",
             clause,
             re.I
         ):
-
-            allergies.append(
-                "No known allergies reported"
-            )
+            allergies.append("No known allergies reported")
 
         elif re.search(
-            r"\b(?:no known allergies|no allergies|"
-            r"not allergic to|no allergy to|"
-            r"denies allergy to|allergic to)\b",
+            r"\b(?:not allergic to|no allergy to|denies allergy to)\b",
             clause,
             re.I
         ):
+            negative_allergy = re.sub(
+                r"^.*?\b(?:not allergic to|no allergy to|denies allergy to)\s*",
+                "No allergy to ",
+                clause,
+                flags=re.I
+            )
+            allergies.append(negative_allergy.strip() + " reported")
 
+        elif re.search(r"\ballergic to\b", clause, re.I):
             allergies.append(clause)
-
         # Medication extraction
 
         if re.fullmatch(
