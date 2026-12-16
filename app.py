@@ -12,6 +12,7 @@ import ai_processor
 from ai_module.ocr.multilingual_ocr import extract_text
 from ai_module.document_extraction import extract_document_text
 from ai_module.voice_module.translator import translate_to_english
+from ai_module.audio_processor import process_audio
 from ai_module.nlp.medical_extraction import extract_medical_info
 from ai_module.summarization.medical_summary import generate_medical_summary
 
@@ -782,6 +783,122 @@ def get_patient_alerts(patient_id):
         "patient_id": patient_id,
         "alerts": alerts
     }), 200
+
+# ======================================
+# MULTILINGUAL VOICE RECOGNITION API
+# ======================================
+
+@app.route(
+    "/api/patients/<int:patient_id>/voice",
+    methods=["POST"]
+)
+@doctor_required
+def process_patient_voice(patient_id):
+
+    # Check whether patient exists
+    patient = database.get_patient(patient_id)
+
+    if patient is None:
+        return jsonify({"error": "Patient not found"}), 404
+
+    # Check uploaded audio
+    if "file" not in request.files:
+        return jsonify({"error": "No audio file uploaded"}), 400
+
+    file = request.files["file"]
+
+    if not file or not file.filename:
+        return jsonify({"error": "Please select an audio file"}), 400
+
+    safe_name = secure_filename(file.filename)
+
+    if "." not in safe_name:
+        return jsonify({"error": "Invalid audio file type"}), 400
+
+    extension = safe_name.rsplit(".", 1)[1].lower()
+
+    allowed_audio = {"wav", "flac", "aiff", "aif"}
+
+    if extension not in allowed_audio:
+        return jsonify({
+            "error": "Only WAV, FLAC and AIFF audio files are supported"
+        }), 400
+
+    # Validate language
+    language = request.form.get(
+        "language", "english"
+    ).strip().lower()
+
+    if language not in {"english", "kannada", "hindi"}:
+        return jsonify({"error": "Unsupported audio language"}), 400
+
+    # Save audio temporarily
+    stored_name = f"{uuid.uuid4().hex}_{safe_name}"
+    file_path = os.path.join(UPLOAD_FOLDER, stored_name)
+
+    file.save(file_path)
+
+    try:
+        # Step 1: Convert speech into text
+        voice_result = process_audio(file_path, language)
+
+        extracted_text = voice_result["extracted_text"]
+
+        if not extracted_text or not extracted_text.strip():
+            raise ValueError("No speech could be recognized")
+
+        # Step 2: Translate into English
+        if language == "english":
+            english_text = extracted_text
+        elif language == "kannada":
+            english_text = translate_to_english(
+                extracted_text, "kn-IN"
+            )
+        else:
+            english_text = translate_to_english(
+                extracted_text, "hi-IN"
+            )
+
+        if not english_text:
+            raise ValueError("Voice translation failed")
+
+        # Step 3: Extract medical information
+        medical_info = extract_medical_info(english_text)
+
+        # Step 4: Generate summary draft
+        summary = generate_medical_summary(medical_info)
+
+        return jsonify({
+            "message": "Voice processed successfully",
+            "patient_id": patient_id,
+            "language": language,
+            "extracted_text": extracted_text,
+            "english_text": english_text,
+            "medical_info": medical_info,
+            "summary": summary,
+            "review_status": "Pending doctor review"
+        }), 200
+
+    except ValueError as error:
+        return jsonify({"error": str(error)}), 400
+
+    except RuntimeError as error:
+        app.logger.exception("Voice recognition service failed")
+        return jsonify({"error": str(error)}), 503
+
+    except Exception:
+        app.logger.exception("Voice processing failed")
+        return jsonify({
+            "error": "Unable to process audio file"
+        }), 500
+
+    finally:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+
+
+# ======================================
+
 # ======================================
 # DOCTOR LOGIN API
 # ======================================
