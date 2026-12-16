@@ -10,6 +10,7 @@ from flask_cors import CORS
 import database
 import ai_processor
 from ai_module.ocr.multilingual_ocr import extract_text
+from ai_module.document_extraction import extract_document_text
 from ai_module.voice_module.translator import translate_to_english
 from ai_module.nlp.medical_extraction import extract_medical_info
 from ai_module.summarization.medical_summary import generate_medical_summary
@@ -467,38 +468,57 @@ def upload_medical_document(patient_id):
         summary = None
 
         # Run OCR only for supported image files
-        if extension in {"png", "jpg", "jpeg"}:
+        # Step 1: Extract text from uploaded document
 
+        if extension in {"png", "jpg", "jpeg"}:
             app.logger.info(
                 "Starting %s OCR for %s",
                 language,
                 safe_name
             )
-
             extracted_text = extract_text(file_path, language)
 
-            if not extracted_text or not extracted_text.strip():
-                raise ValueError("No text detected in uploaded report")
-                        # Step 2: Translate report into English
-            if language == "english":
-                english_text = extracted_text
-            elif language == "kannada":
-                english_text = translate_to_english(
-                    extracted_text, "kn-IN"
-                )
-            elif language == "hindi":
-                english_text = translate_to_english(
-                    extracted_text, "hi-IN"
-                )
+        elif extension in {"pdf", "docx"}:
+            app.logger.info(
+                "Extracting text from %s",
+                safe_name
+            )
+            extracted_text = extract_document_text(file_path)
 
-            if not english_text:
-                raise ValueError("Medical report translation failed")
+        elif extension == "doc":
+            raise ValueError(
+                "Old .doc files are not supported yet. "
+                "Please upload a PDF or DOCX file."
+            )
 
-            # Step 3: Extract medical information
-            medical_info = extract_medical_info(english_text)
+        if not extracted_text or not extracted_text.strip():
+            raise ValueError("No text found in uploaded document")
 
-            # Step 4: Generate medical summary draft
-            summary = generate_medical_summary(medical_info)
+        # Step 2: Translate report into English
+
+        if language == "english":
+            english_text = extracted_text
+
+        elif language == "kannada":
+            english_text = translate_to_english(
+                extracted_text, "kn-IN"
+            )
+
+        elif language == "hindi":
+            english_text = translate_to_english(
+                extracted_text, "hi-IN"
+            )
+
+        if not english_text:
+            raise ValueError("Medical report translation failed")
+
+        # Step 3: Extract medical information
+
+        medical_info = extract_medical_info(english_text)
+
+        # Step 4: Generate medical summary draft
+
+        summary = generate_medical_summary(medical_info)
 
         # Save document details and original OCR text
         document_type = request.form.get("document_type") or None
