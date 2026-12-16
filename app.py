@@ -546,8 +546,15 @@ def upload_medical_document(patient_id):
     "review_status": "Pending doctor review"
 }), 201
 
+    except ValueError as error:
+        if os.path.exists(file_path):
+            os.remove(file_path)
+
+        return jsonify({
+            "error": str(error)
+        }), 400
+
     except Exception:
-        # Remove uploaded file if processing or saving fails
         if os.path.exists(file_path):
             os.remove(file_path)
 
@@ -556,8 +563,6 @@ def upload_medical_document(patient_id):
         return jsonify({
             "error": "Unable to process or save medical document"
         }), 500
-
-
 # ======================================
 # GET PATIENT MEDICAL DOCUMENTS API
 # ======================================
@@ -581,11 +586,6 @@ def get_patient_documents(patient_id):
         "patient_id": patient_id,
         "documents": documents
     }), 200
-
-# ======================================
-# VIEW / DOWNLOAD MEDICAL DOCUMENT
-# ======================================
-
 
 # ======================================
 # VIEW / DOWNLOAD MEDICAL DOCUMENT
