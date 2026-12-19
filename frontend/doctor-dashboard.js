@@ -1,8 +1,7 @@
-﻿// ======================================
-// DOCTOR DASHBOARD - LIVE FLASK API
-// ======================================
 
-let patients = [];
+// ======================================
+// MEDIKIOSK - DOCTOR DASHBOARD
+// ======================================
 
 const tableBody = document.getElementById("patientTableBody");
 const searchInput = document.getElementById("searchInput");
@@ -10,132 +9,47 @@ const statusFilter = document.getElementById("statusFilter");
 const emptyMessage = document.getElementById("emptyMessage");
 const patientDetails = document.getElementById("patientDetails");
 
+const patients = [];
+
+let totalSummaryCount = 0;
 // ======================================
-// API HELPER
+// DOCTOR SESSION CHECK
 // ======================================
 
-async function apiGet(url) {
-    const response = await fetch(url);
+const doctorEmail = sessionStorage.getItem("doctor_email");
+const doctorName = sessionStorage.getItem("doctor_name");
 
-    const data = await response.json();
+if (!doctorEmail || !doctorName) {
 
-    if (!response.ok) {
-        throw new Error(data.error || "Unable to retrieve data");
-    }
+    alert("Please log in as a doctor to access this dashboard.");
 
-    return data;
+    window.location.href = "doctor-login.html";
+
+} else {
+
+    document.getElementById("doctorWelcome").textContent =
+        `Welcome, ${doctorName}!`;
+
 }
-
-// ======================================
-// LOAD PATIENTS FROM DATABASE
-// ======================================
-
-async function loadPatients() {
-    tableBody.innerHTML = `
-        <tr>
-            <td colspan="6">Loading patient records...</td>
-        </tr>
-    `;
-
-    try {
-        const patientData = await apiGet("/api/patients");
-
-        patients = await Promise.all(
-            patientData.map(async (patient) => {
-
-                const id = patient.patient_id;
-
-                // Retrieve history, summaries and doctor review
-                const [histories, summaryData, review] =
-                    await Promise.all([
-                        apiGet(`/api/patients/${id}/history`),
-                        apiGet(`/api/patients/${id}/summaries`),
-                        apiGet(`/api/patients/${id}/review`)
-                    ]);
-
-                const latestHistory = histories[0] || {};
-
-                const summaries = summaryData.summaries || [];
-                const latestSummary = summaries[0] || {};
-
-                let status = review.review_status ||
-                             latestSummary.review_status ||
-                             "Pending Review";
-
-                // Normalize review status
-                status = status.toLowerCase().includes("reviewed")
-                    ? "Reviewed"
-                    : "Pending Review";
-
-                return {
-                    patientId: id,
-
-                    id: "MK-" + String(id).padStart(4, "0"),
-
-                    name: patient.name,
-                    age: patient.age,
-                    gender: patient.gender,
-
-                    symptoms:
-                        latestHistory.history_text ||
-                        "No medical history available",
-
-                    status: status,
-
-                    summary:
-                        latestSummary.summary_text ||
-                        "AI summary not generated yet.",
-
-                    summaryCount: summaries.length
-                };
-            })
-        );
-
-        updateStatistics();
-        displayPatients();
-
-        console.log("Live patient records loaded:", patients);
-
-    } catch (error) {
-
-        console.error("Dashboard loading error:", error);
-
-        tableBody.innerHTML = `
-            <tr>
-                <td colspan="6">
-                    Unable to load patient records.
-                    Please check your Flask backend.
-                </td>
-            </tr>
-        `;
-
-        emptyMessage.hidden = true;
-    }
-}
-
 // ======================================
 // UPDATE DASHBOARD STATISTICS
 // ======================================
 
 function updateStatistics() {
-
     document.getElementById("totalPatients").textContent =
         patients.length;
 
     document.getElementById("totalSummaries").textContent =
-        patients.reduce(
-            (total, patient) => total + patient.summaryCount,
-            0
-        );
+        totalSummaryCount;
 
     document.getElementById("pendingReviews").textContent =
-        patients.filter(
-            patient => patient.status === "Pending Review"
+        patients.filter(patient =>
+            patient.status === "Pending Review"
         ).length;
 
     document.getElementById("reviewedPatients").textContent =
-        patients.filter(
-            patient => patient.status === "Reviewed"
+        patients.filter(patient =>
+            patient.status === "Reviewed"
         ).length;
 }
 
@@ -144,16 +58,13 @@ function updateStatistics() {
 // ======================================
 
 function displayPatients() {
-
     const searchText = searchInput.value.toLowerCase().trim();
     const selectedStatus = statusFilter.value;
 
     const filteredPatients = patients.filter(patient => {
-
         const matchesSearch =
             patient.name.toLowerCase().includes(searchText) ||
-            patient.id.toLowerCase().includes(searchText) ||
-            String(patient.patientId).includes(searchText);
+            String(patient.id).toLowerCase().includes(searchText);
 
         const matchesStatus =
             selectedStatus === "all" ||
@@ -165,7 +76,6 @@ function displayPatients() {
     tableBody.replaceChildren();
 
     filteredPatients.forEach(patient => {
-
         const row = document.createElement("tr");
 
         const values = [
@@ -176,37 +86,31 @@ function displayPatients() {
         ];
 
         values.forEach(value => {
-
             const cell = document.createElement("td");
-            cell.textContent = value;
-
+            cell.textContent = value ?? "Not available";
             row.appendChild(cell);
         });
 
-        // Review status
         const statusCell = document.createElement("td");
         const statusBadge = document.createElement("span");
 
         statusBadge.className =
             "status " +
-            (patient.status === "Reviewed"
-                ? "reviewed"
-                : "pending");
+            (patient.status === "Reviewed" ? "reviewed" : "pending");
 
         statusBadge.textContent = patient.status;
 
         statusCell.appendChild(statusBadge);
         row.appendChild(statusCell);
 
-        // View details button
         const actionCell = document.createElement("td");
-        const viewButton = document.createElement("button");
 
+        const viewButton = document.createElement("button");
         viewButton.className = "view-btn";
         viewButton.textContent = "View Details";
 
         viewButton.addEventListener("click", function () {
-            showPatientDetails(patient.patientId);
+            showPatientDetails(patient.id);
         });
 
         actionCell.appendChild(viewButton);
@@ -223,54 +127,66 @@ function displayPatients() {
 // ======================================
 
 function showPatientDetails(patientId) {
-
-    const patient = patients.find(
-        p => String(p.patientId) === String(patientId)
-    );
+    const patient = patients.find(p => String(p.id) === String(patientId));
 
     if (!patient) return;
 
     document.getElementById("detailName").textContent =
-        patient.name || "-";
+        patient.name;
 
     document.getElementById("detailId").textContent =
-        patient.id || "-";
+        `Patient ID: ${patient.id}`;
 
     document.getElementById("detailAge").textContent =
-        patient.age ?? "-";
+        patient.age ?? "Not available";
 
     document.getElementById("detailGender").textContent =
-        patient.gender || "-";
+        patient.gender || "Not available";
 
     document.getElementById("detailSymptoms").textContent =
-        patient.symptoms || "-";
+        patient.symptoms || "Not available";
 
     document.getElementById("detailStatus").textContent =
-        patient.status || "Pending Review";
+        patient.status;
 
     document.getElementById("detailSummary").textContent =
-        patient.summary || "No AI summary available.";
+        patient.summary || "No medical summary generated yet.";
 
-    // Open Doctor Review button
-    let reviewButton =
-        document.getElementById("openReviewButton");
+    
+    const oldSummaryButton = document.getElementById("viewSummaryButton");
+    const oldReviewButton = document.getElementById("viewDoctorReviewButton");
 
-    if (!reviewButton) {
+    if (oldSummaryButton) oldSummaryButton.remove();
+    if (oldReviewButton) oldReviewButton.remove();
 
-        reviewButton = document.createElement("button");
+    // View Full Medical Summary button
+    const summaryButton = document.createElement("button");
 
-        reviewButton.id = "openReviewButton";
-        reviewButton.className = "view-btn";
-        reviewButton.textContent = "Open Doctor Review";
+    summaryButton.id = "viewSummaryButton";
+    summaryButton.className = "view-btn";
+    summaryButton.textContent = "View Full Medical Summary";
 
-        patientDetails.appendChild(reviewButton);
-    }
+    summaryButton.addEventListener("click", function () {
+    sessionStorage.setItem("selected_patient_id", patient.id);
+    window.location.href = "summary.html";
+    });
+    // View Doctor Review button
+    const reviewButton = document.createElement("button");
 
-    reviewButton.onclick = function () {
+    reviewButton.id = "viewDoctorReviewButton";
+    reviewButton.className = "view-btn";
+    reviewButton.textContent = "View Doctor Review";
 
-        window.location.href =
-            `doctor-review.html?patient_id=${encodeURIComponent(patientId)}`;
-    };
+    reviewButton.style.marginLeft = "10px";
+
+    reviewButton.addEventListener("click", function () {
+    sessionStorage.setItem("selected_patient_id", patient.id);
+    window.location.href = "doctor-review.html";
+    });
+
+    document.querySelector(".summary-box").appendChild(summaryButton);
+    document.querySelector(".summary-box").appendChild(reviewButton);
+
 
     patientDetails.hidden = false;
 
@@ -279,57 +195,147 @@ function showPatientDetails(patientId) {
         block: "start"
     });
 }
+
+// ======================================
+// LOAD PATIENT SUMMARIES AND STATUS
+// ======================================
+
+async function loadPatientInformation(patient) {
+    const patientId = patient.patient_id ?? patient.id;
+
+    patient.id = patientId;
+    patient.status = "Pending Review";
+    patient.summary = "";
+    patient.symptoms = "Not available";
+
+    try {
+        const [historyResponse, summaryResponse] = await Promise.all([
+            apiGet(`/api/patients/${encodeURIComponent(patientId)}/history`),
+            apiGet(`/api/patients/${encodeURIComponent(patientId)}/summaries`)
+        ]);
+
+        const histories = Array.isArray(historyResponse)
+            ? historyResponse
+            : historyResponse.histories || [];
+
+        const summaries = Array.isArray(summaryResponse)
+        ? summaryResponse
+        : summaryResponse.summaries || [];
+
+        totalSummaryCount += summaries.length;
+
+        if (histories.length > 0) {
+            patient.symptoms =
+                histories[0].symptoms ||
+                histories[0].chief_complaint ||
+                histories[0].history_text ||
+                "Not available";
+        }
+
+        if (summaries.length > 0) {
+            const latestSummary = summaries.reduce((latest, current) => {
+                return new Date(current.created_at || 0) >
+                    new Date(latest.created_at || 0)
+                    ? current
+                    : latest;
+            });
+
+            patient.summary =
+                latestSummary.summary_text || "";
+
+            patient.status =
+                latestSummary.review_status === "Reviewed"
+                    ? "Reviewed"
+                    : "Pending Review";
+        }
+
+    } catch (error) {
+        console.error(
+            `Unable to load information for patient ${patientId}:`,
+            error
+        );
+    }
+}
+
+// ======================================
+// LOAD ALL REGISTERED PATIENTS
+// ======================================
+
+async function loadDashboard() {
+    tableBody.innerHTML = `
+        <tr>
+            <td colspan="6">Loading registered patients...</td>
+        </tr>
+    `;
+
+    try {
+        const response = await apiGet("/api/patients");
+
+        const registeredPatients = Array.isArray(response)
+            ? response
+            : response.patients || [];
+
+        patients.length = 0;
+        totalSummaryCount = 0;
+
+        await Promise.all(
+            registeredPatients.map(async patient => {
+                await loadPatientInformation(patient);
+                patients.push(patient);
+            })
+        );
+
+        updateStatistics();
+        displayPatients();
+
+    } catch (error) {
+        tableBody.replaceChildren();
+
+        emptyMessage.hidden = false;
+        emptyMessage.textContent =
+            error.message || "Unable to load registered patients.";
+
+        console.error("Dashboard loading error:", error);
+    }
+}
+
 // ======================================
 // SEARCH AND FILTER
 // ======================================
 
 searchInput.addEventListener("input", displayPatients);
-
 statusFilter.addEventListener("change", displayPatients);
 
 // ======================================
 // CLOSE PATIENT DETAILS
 // ======================================
 
-document.getElementById("closeDetails")
-    .addEventListener("click", function () {
-
-        patientDetails.hidden = true;
-    });
+document.getElementById("closeDetails").addEventListener("click", function () {
+    patientDetails.hidden = true;
+});
 
 // ======================================
-// DOCTOR LOGOUT
+// LOGOUT
 // ======================================
 
-document.getElementById("logoutButton")
-    .addEventListener("click", async function () {
+document.getElementById("logoutButton").addEventListener("click", function () {
+    const confirmed = confirm(
+        "Are you sure you want to leave the Doctor Portal?"
+    );
 
-        const confirmed = confirm(
-            "Are you sure you want to leave the Doctor Portal?"
-        );
+    if (confirmed) {
+    sessionStorage.removeItem("doctor_email");
+    sessionStorage.removeItem("doctor_name");
+    sessionStorage.removeItem("selected_patient_id");
 
-        if (confirmed) {
-            try {
-                const response = await fetch("/api/doctor/logout", {
-                    method: "POST",
-                    credentials: "same-origin"
-                });
-
-                if (response.ok) {
-                    window.location.href = "/doctor-login.html";
-                } else {
-                    alert("Logout failed. Please try again.");
-                }
-
-            } catch (error) {
-                alert("Unable to connect to the server.");
-                console.error("Logout error:", error);
-            }
-        }
-    });
+    window.location.href = "doctor-login.html";
+    }
+});
 
 // ======================================
-// INITIALIZE DASHBOARD
+// START DASHBOARD
 // ======================================
 
-loadPatients();
+if (doctorEmail && doctorName) {
+    loadDashboard();
+}

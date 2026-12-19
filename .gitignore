@@ -242,3 +242,14 @@ results/
 
 # Temporary AI branch notes
 ai_branch_changes.txt
+.venv-ai-clean/
+
+# Deployment and local secrets
+*.pem
+*.key
+instance/
+
+# Local test files and backups
+kannada_test*.mp3
+medikiosk_sample_report*.pdf
+database_local_backup.py

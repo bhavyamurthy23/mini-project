@@ -1,430 +1,278 @@
-// ==========================================
-// MEDIKIOSK - DOCTOR REVIEW
-// Flask Backend Integration
-// ==========================================
 
-const params = new URLSearchParams(window.location.search);
-const patientId = params.get("patient_id");
+// ======================================
+// MEDIKIOSK - DOCTOR REVIEW
+// ======================================
 
 const reviewForm = document.getElementById("doctorReviewForm");
-const submitButton = document.getElementById("submitReview");
 
-const errorMessage = document.getElementById("errorMessage");
 const successMessage = document.getElementById("successMessage");
+const savedDoctor = document.getElementById("savedDoctor");
+const savedDecision = document.getElementById("savedDecision");
+const savedObservations = document.getElementById("savedObservations");
+const finalStatus = document.getElementById("finalStatus");
+
+// ======================================
+// DOCTOR SESSION AND PATIENT SELECTION
+// ======================================
+
+const doctorEmail = sessionStorage.getItem("doctor_email");
+
+const patientId = sessionStorage.getItem("selected_patient_id");
+
+const loggedInDoctorName =
+    sessionStorage.getItem("doctor_name");
+
+if (loggedInDoctorName) {
+    document.getElementById("doctorName").value =
+        loggedInDoctorName;
+}
+
+if (!doctorEmail || !loggedInDoctorName) {
+    alert("Please log in as a doctor first.");
+    window.location.href = "doctor-login.html";
+}
 
 let currentSummaryId = null;
 
-// ==========================================
-// API REQUEST FUNCTION
-// ==========================================
+// ======================================
+// DISPLAY PATIENT INFORMATION
+// ======================================
 
-async function apiRequest(url, options = {}) {
+function displayPatient(patient) {
+    document.getElementById("patientName").textContent =
+        patient.name || "Not available";
 
-    const response = await fetch(url, options);
+    document.getElementById("patientId").textContent =
+        patient.patient_id ?? patient.id ?? "Not available";
 
-    const data = await response.json();
+    document.getElementById("patientAge").textContent =
+        patient.age ?? "Not available";
 
-    if (!response.ok) {
-        throw new Error(data.error || "API request failed.");
-    }
+    document.getElementById("patientGender").textContent =
+        patient.gender || "Not available";
 
-    return data;
+    document.getElementById("patientLanguage").textContent =
+        patient.language || "Not available";
 }
 
-// Handle different API response formats
-function getArray(data, ...keys) {
+// ======================================
+// EXTRACT INFORMATION FROM HISTORY
+// ======================================
 
-    if (Array.isArray(data)) return data;
+function extractValue(historyText, label) {
+    const lines = (historyText || "").split("\n");
 
-    for (const key of keys) {
-        if (Array.isArray(data?.[key])) {
-            return data[key];
-        }
-    }
+    const matchingLine = lines.find(line =>
+        line.toLowerCase().trim().startsWith(label.toLowerCase() + ":")
+    );
 
-    return [];
+    return matchingLine
+        ? matchingLine.substring(matchingLine.indexOf(":") + 1).trim()
+        : "Not available";
 }
 
-function getObject(data, key) {
-    return data?.[key] || data || {};
-}
+// ======================================
+// DISPLAY MEDICAL HISTORY
+// ======================================
 
-// ==========================================
-// LOAD PATIENT INFORMATION
-// ==========================================
+function displayHistory(histories) {
+    const fields = {
+        reviewSymptoms: "Not available",
+        reviewDuration: "Not available",
+        reviewSeverity: "Not available",
+        reviewConditions: "Not available",
+        reviewSurgeries: "Not available",
+        reviewMedications: "Not available",
+        reviewAllergies: "Not available"
+    };
 
-async function loadPatientDetails() {
-
-    if (!patientId || !/^\d+$/.test(patientId)) {
-
-        showError("Invalid patient ID.");
-        reviewForm.hidden = true;
+    if (!histories || histories.length === 0) {
+        Object.entries(fields).forEach(([id, value]) => {
+            document.getElementById(id).textContent = value;
+        });
         return;
     }
 
-    try {
+    const history = histories[0];
+    const historyText = history.history_text || "";
 
-        const data = await apiRequest(
-            `/api/patients/${patientId}`
-        );
+    fields.reviewSymptoms =
+        history.symptoms || history.chief_complaint ||
+        extractValue(historyText, "Symptoms");
 
-        const patient = getObject(data, "patient");
+    fields.reviewDuration =
+        extractValue(historyText, "Duration");
 
-        document.getElementById("patientName").textContent =
-            patient.patient_name || patient.name || "-";
+    fields.reviewSeverity =
+        extractValue(historyText, "Severity");
 
-        document.getElementById("patientId").textContent =
-            patient.patient_id || patient.id || patientId;
+    fields.reviewConditions =
+        history.previous_illnesses ||
+        extractValue(historyText, "Existing conditions");
 
-        document.getElementById("patientAge").textContent =
-            patient.age ?? "-";
+    fields.reviewSurgeries =
+        extractValue(historyText, "Surgeries");
 
-        document.getElementById("patientGender").textContent =
-            patient.gender || "-";
+    fields.reviewMedications =
+        history.medications ||
+        extractValue(historyText, "Medications");
 
-        document.getElementById("patientLanguage").textContent =
-            patient.preferred_language || patient.language || "-";
+    fields.reviewAllergies =
+        history.allergies ||
+        extractValue(historyText, "Allergies");
 
-        document.getElementById("pageStatus").textContent =
-            "Patient information loaded successfully.";
+    Object.entries(fields).forEach(([id, value]) => {
+        document.getElementById(id).textContent =
+            value || "Not available";
+    });
+}
 
-    } catch (error) {
+// ======================================
+// DISPLAY UPLOADED DOCUMENTS
+// ======================================
 
-        showError("Patient information: " + error.message);
-        document.getElementById("pageStatus").textContent =
-            "Unable to load patient information.";
+function displayDocuments(documents) {
+    const container = document.getElementById("reviewDocuments");
 
-        reviewForm.hidden = true;
+    container.replaceChildren();
+
+    if (!documents || documents.length === 0) {
+        container.textContent = "No medical documents uploaded.";
         return;
     }
 
-    // Load other sections independently
-    await Promise.allSettled([
-        loadMedicalHistory(),
-        loadDocuments(),
-        loadAISummary(),
-        loadPreviousReview()
-    ]);
+    documents.forEach(document => {
+        const item = document.createElement("div");
+        item.className = "document-item";
+
+        const name = document.createElement("span");
+        name.textContent = "📄 " +
+            (document.file_name || "Unnamed document");
+
+        const tag = document.createElement("span");
+        tag.className = "file-tag";
+        tag.textContent = document.document_type || "Medical Document";
+
+        item.appendChild(name);
+        item.appendChild(tag);
+
+        container.appendChild(item);
+    });
 }
 
-// ==========================================
-// LOAD MEDICAL HISTORY
-// ==========================================
+// ======================================
+// DISPLAY AI SUMMARY
+// ======================================
 
-async function loadMedicalHistory() {
+function displaySummary(summaries) {
+    const summaryElement = document.getElementById("reviewSummary");
 
-    const container =
-        document.getElementById("historyContainer");
-
-    try {
-
-        const data = await apiRequest(
-            `/api/patients/${patientId}/history`
-        );
-
-        const histories = getArray(
-            data, "history", "histories", "medical_history"
-        );
-
-        container.replaceChildren();
-
-        if (histories.length === 0) {
-
-            container.textContent =
-                "No medical history available.";
-
-            return;
-        }
-
-        histories.forEach((history, index) => {
-
-            const block = document.createElement("div");
-            block.className = "info-block";
-
-            const heading = document.createElement("h3");
-            heading.textContent = `Medical History ${index + 1}`;
-
-            block.appendChild(heading);
-
-            const ignoredKeys = [
-                "history_id",
-                "patient_id"
-            ];
-
-            const entries = Object.entries(history)
-                .filter(([key, value]) =>
-                    !ignoredKeys.includes(key) &&
-                    value !== null &&
-                    value !== ""
-                );
-
-            entries.forEach(([key, value]) => {
-
-                const paragraph = document.createElement("p");
-
-                const label = key
-                    .replace(/_/g, " ")
-                    .replace(/\b\w/g, char => char.toUpperCase());
-
-                paragraph.textContent =
-                    `${label}: ${String(value)}`;
-
-                block.appendChild(paragraph);
-            });
-
-            container.appendChild(block);
-        });
-
-    } catch (error) {
-
-        container.textContent =
-            "Unable to load medical history: " + error.message;
-    }
-}
-
-// ==========================================
-// LOAD UPLOADED DOCUMENTS
-// ==========================================
-
-
-async function loadDocuments() {
-
-    const container =
-        document.getElementById("documentsContainer");
-
-    try {
-
-        const data = await apiRequest(
-            `/api/patients/${patientId}/documents`
-        );
-
-        const documents = getArray(data, "documents");
-
-        container.replaceChildren();
-
-        if (documents.length === 0) {
-            container.textContent =
-                "No uploaded documents available.";
-            return;
-        }
-
-        documents.forEach(medicalDoc => {
-
-            const item = document.createElement("div");
-            item.className = "document-item";
-
-            const name = document.createElement("span");
-            name.textContent =
-                medicalDoc.file_name || "Unnamed document";
-
-            const tag = document.createElement("span");
-            tag.className = "file-tag";
-            tag.textContent =
-                medicalDoc.document_type || "Medical Document";
-
-            const viewLink = document.createElement("a");
-
-            viewLink.href =
-                `/api/documents/${medicalDoc.document_id}/view`;
-
-            viewLink.textContent = "View / Download";
-            viewLink.target = "_blank";
-            viewLink.rel = "noopener noreferrer";
-
-            item.append(name, tag, viewLink);
-
-            container.appendChild(item);
-
-        });
-
-    } catch (error) {
-
-        container.textContent =
-            "Unable to load documents: " + error.message;
-    }
-}
-
-// ==========================================
-// LOAD AI SUMMARY
-// ==========================================
-
-async function loadAISummary() {
-
-    const summaryElement =
-        document.getElementById("aiSummary");
-
-    const summaryInfo =
-        document.getElementById("summaryInfo");
-
-    try {
-
-        const data = await apiRequest(
-            `/api/patients/${patientId}/summaries`
-        );
-
-        const summaries = getArray(data, "summaries");
-
-        const latestSummary = summaries[0];
-
-        if (!latestSummary) {
-
-            summaryElement.textContent =
-                "No AI summary has been generated yet.";
-
-            summaryInfo.textContent =
-                "An AI summary is required before review.";
-
-            submitButton.disabled = true;
-
-            return;
-        }
-
-        currentSummaryId =
-            latestSummary.summary_id || null;
-
+    if (!summaries || summaries.length === 0) {
         summaryElement.textContent =
-            latestSummary.summary_text ||
-            latestSummary.summary ||
-            "Summary content unavailable.";
+            "No medical summary has been generated yet.";
 
-        summaryInfo.textContent =
-            "Generated: " +
-            (latestSummary.generated_at || "Date unavailable");
-
-        // Only enable saving if a summary exists.
-        submitButton.disabled = false;
-
-    } catch (error) {
-
-        summaryElement.textContent =
-            "Unable to load AI summary.";
-
-        summaryInfo.textContent = error.message;
-
-        submitButton.disabled = true;
+        currentSummaryId = null;
+        return;
     }
+
+    const latestSummary = summaries.reduce((latest, current) => {
+        return new Date(current.created_at || 0) >
+            new Date(latest.created_at || 0)
+            ? current
+            : latest;
+    });
+
+    currentSummaryId = latestSummary.summary_id;
+
+    summaryElement.textContent =
+        latestSummary.summary_text || "Summary content unavailable.";
+
+    const status = document.getElementById("reviewStatus");
+
+    status.textContent =
+        latestSummary.review_status || "Pending Review";
+
+    status.className =
+        latestSummary.review_status === "Reviewed"
+            ? "status reviewed"
+            : "status pending";
 }
 
-// ==========================================
-// LOAD PREVIOUS DOCTOR REVIEW
-// ==========================================
+// ======================================
+// LOAD EXISTING REVIEW
+// ======================================
 
-async function loadPreviousReview() {
-
-    const card =
-        document.getElementById("previousReviewCard");
-
-    const container =
-        document.getElementById("previousReviewContainer");
-
+async function loadExistingReview() {
     try {
-
-        const data = await apiRequest(
-            `/api/patients/${patientId}/review`
+        const review = await apiGet(
+            `/api/patients/${encodeURIComponent(patientId)}/review`
         );
-
-        console.log("Previous Review API:", data);
-
-        const review = data.review || data;
-
-        container.replaceChildren();
 
         if (review.doctor_notes) {
-
-            const notes = document.createElement("p");
-
-            notes.style.whiteSpace = "pre-wrap";
-            notes.textContent = review.doctor_notes;
-
-            container.appendChild(notes);
-
-            const date = document.createElement("p");
-
-            date.textContent =
-                "Reviewed At: " +
-                (review.reviewed_at || "Not available");
-
-            container.appendChild(date);
-
-            card.hidden = false;
-
-        } else {
-
-            container.textContent =
-                "No previous doctor review available.";
-
-            card.hidden = false;
-        }
-
-        const status =
-            document.getElementById("patientStatus");
-
-        if (status && review.review_status) {
-
-            status.textContent = review.review_status;
-            status.className = "status reviewed";
+            document.getElementById("observations").value =
+                review.doctor_notes;
         }
 
     } catch (error) {
-
-        console.error("Previous review error:", error);
-
-        container.textContent =
-            "Unable to load previous review.";
-
-        card.hidden = false;
+        console.error("Unable to load previous review:", error);
     }
 }
 
-// ==========================================
-// GENERATE AI SUMMARY
-// ==========================================
+// ======================================
+// LOAD ALL PATIENT INFORMATION
+// ======================================
 
-const generateSummaryButton =
-    document.getElementById("generateSummaryButton");
-
-generateSummaryButton.addEventListener("click", async function() {
-
-    const message =
-        document.getElementById("generateSummaryMessage");
-
-    generateSummaryButton.disabled = true;
-    generateSummaryButton.textContent = "Generating...";
-    message.textContent = "";
+async function loadDoctorReviewPage() {
+    if (!patientId) {
+        alert("Patient ID not found. Please select a patient first.");
+        return;
+    }
 
     try {
+        const [patient, historyResponse, documentResponse, summaryResponse] =
+            await Promise.all([
+                apiGet(`/api/patients/${encodeURIComponent(patientId)}`),
+                apiGet(`/api/patients/${encodeURIComponent(patientId)}/history`),
+                apiGet(`/api/patients/${encodeURIComponent(patientId)}/documents`),
+                apiGet(`/api/patients/${encodeURIComponent(patientId)}/summaries`)
+            ]);
 
-        const result = await apiRequest(
-            `/api/patients/${patientId}/generate-summary`,
-            {
-                method: "POST"
-            }
-        );
+        displayPatient(patient);
 
-        message.textContent =
-            "AI summary generated successfully!";
+        const histories = Array.isArray(historyResponse)
+            ? historyResponse
+            : historyResponse.histories || [];
 
-        await loadAISummary();
+        const documents = documentResponse.documents || [];
+        const summaries = Array.isArray(summaryResponse)
+            ? summaryResponse
+            : summaryResponse.summaries || [];
+
+        displayHistory(histories);
+        displayDocuments(documents);
+        displaySummary(summaries);
+
+        await loadExistingReview();
 
     } catch (error) {
+        console.error("Doctor review loading error:", error);
 
-        message.textContent =
-            "Unable to generate summary: " + error.message;
+        document.getElementById("reviewSymptoms").textContent =
+            "Unable to load patient information.";
 
-    } finally {
+        document.getElementById("reviewDocuments").textContent =
+            "Unable to load documents.";
 
-        generateSummaryButton.disabled = false;
-        generateSummaryButton.textContent = "Generate AI Summary";
+        document.getElementById("reviewSummary").textContent =
+            error.message || "Unable to load medical summary.";
     }
-});
+}
 
+// ======================================
+// SAVE DOCTOR REVIEW
+// ======================================
 
-// ==========================================
- // SAVE DOCTOR REVIEW
- // ==========================================
-
-reviewForm.addEventListener("submit", async function(event) {
-
+reviewForm.addEventListener("submit", async function (event) {
     event.preventDefault();
 
     const doctorName =
@@ -437,159 +285,84 @@ reviewForm.addEventListener("submit", async function(event) {
         document.getElementById("decision").value;
 
     if (!doctorName || !observations || !decision) {
-        showError("Please complete all required fields.");
+        alert("Please complete all required fields.");
+        return;
+    }
+
+    if (!patientId) {
+        alert("Patient ID not found. Please select a patient first.");
         return;
     }
 
     if (!currentSummaryId) {
-        showError("A saved AI summary is required.");
-        console.error("Summary ID:", currentSummaryId);
+        alert("Please generate a medical summary before submitting the review.");
         return;
     }
 
     const confirmed = confirm(
-        "Are you sure you want to save this doctor review?"
+        "Are you sure you want to submit this doctor review?"
     );
 
     if (!confirmed) return;
 
-    const doctorNotes =
-        `Doctor: ${doctorName}\n` +
-        `Decision: ${decision}\n` +
-        `Observations: ${observations}`;
+    const submitButton =
+        reviewForm.querySelector("button[type='submit']");
+
+    const originalText = submitButton.textContent;
 
     submitButton.disabled = true;
     submitButton.textContent = "Saving Review...";
-    errorMessage.textContent = "";
 
     try {
+        const doctorNotes =
+            `Doctor: ${doctorName}\n` +
+            `Decision: ${decision}\n` +
+            `Observations: ${observations}`;
 
-        console.log("Submitting Summary ID:", currentSummaryId);
-
-        const result = await apiRequest(
-            `/api/patients/${patientId}/review`,
+        const response = await apiPost(
+            `/api/patients/${encodeURIComponent(patientId)}/review`,
             {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    summary_id: currentSummaryId,
-                    doctor_notes: doctorNotes
-                })
+                summary_id: currentSummaryId,
+                doctor_notes: doctorNotes
             }
         );
 
-        document.getElementById("savedDoctor").textContent =
-            "Doctor: " + doctorName;
-
-        document.getElementById("savedDecision").textContent =
-            "Decision: " + decision;
-
-        document.getElementById("savedObservations").textContent =
+        savedDoctor.textContent = "Doctor: " + doctorName;
+        savedDecision.textContent = "Decision: " + decision;
+        savedObservations.textContent =
             "Observations: " + observations;
 
-        const finalStatus =
-            document.getElementById("finalStatus");
-
         finalStatus.textContent =
-            result.review_status || "Reviewed";
-
-        finalStatus.className = "status reviewed";
+            response.review_status || "Reviewed";
 
         successMessage.classList.remove("hidden");
 
-        const patientStatus =
-            document.getElementById("patientStatus");
+        document.getElementById("reviewStatus").textContent =
+            response.review_status || "Reviewed";
 
-        patientStatus.textContent =
-            result.review_status || "Reviewed";
-
-        patientStatus.className = "status reviewed";
-
-        document.getElementById("pageStatus").textContent =
-            "Doctor review saved successfully.";
+        document.getElementById("reviewStatus").className =
+            "status reviewed";
 
         successMessage.scrollIntoView({
             behavior: "smooth",
             block: "center"
         });
 
+        submitButton.textContent = "Review Saved";
+
     } catch (error) {
-
-        showError("Unable to save review: " + error.message);
-        console.error(error);
-
-    } finally {
+        alert(error.message || "Unable to save doctor review.");
 
         submitButton.disabled = false;
-        submitButton.textContent = "Save Doctor Review";
+        submitButton.textContent = originalText;
     }
 });
 
-// ==========================================
-// SAVE NEW MEDICAL HISTORY
-// ==========================================
+// ======================================
+// START PAGE
+// ======================================
 
-const addHistoryForm = document.getElementById("addHistoryForm");
+if (doctorEmail && loggedInDoctorName) {
+    loadDoctorReviewPage();
+}
 
-addHistoryForm.addEventListener("submit", async function(event) {
-
-    event.preventDefault();
-
-    const historyText =
-        document.getElementById("newHistory").value.trim();
-
-    const historyMessage =
-        document.getElementById("historyMessage");
-
-    if (!historyText) {
-        historyMessage.textContent = "Please enter medical history.";
-        return;
-    }
-
-    const saveButton =
-        document.getElementById("saveHistoryButton");
-
-    saveButton.disabled = true;
-    saveButton.textContent = "Saving...";
-
-    try {
-
-        const result = await apiRequest(
-            `/api/patients/${patientId}/history`,
-            {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({
-                    history_text: historyText
-                })
-            }
-        );
-
-        historyMessage.textContent =
-            "Medical history saved successfully!";
-
-        addHistoryForm.reset();
-
-        await loadMedicalHistory();
-
-    } catch (error) {
-
-        historyMessage.textContent =
-            "Unable to save history: " + error.message;
-
-    } finally {
-
-        saveButton.disabled = false;
-        saveButton.textContent = "Save Medical History";
-    }
-});
-
-// ==========================================
-// INITIALIZE PAGE
-// ==========================================
-
-loadPatientDetails();

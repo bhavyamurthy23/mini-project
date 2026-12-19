@@ -1,4 +1,4 @@
-﻿
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -10,7 +10,7 @@
 <body>
 
 <header class="navbar">
-    <a href="index.html" class="logo">Γ£Ü MediKiosk</a>
+    <a href="index.html" class="logo">✚ MediKiosk</a>
 
     <div class="nav-right">
         <span class="doctor-label">Doctor Portal</span>
@@ -23,21 +23,18 @@
     <section class="welcome">
         <div>
             <p class="eyebrow">DOCTOR WORKSPACE</p>
-            <h1>Welcome, Doctor!</h1>
+            <h1 id="doctorWelcome">Welcome, Doctor!</h1>
             <p>Manage registered patients and review their medical summaries.</p>
         </div>
         <div class="doctor-avatar">D</div>
     </section>
 
-    <div class="demo-banner">
-    <strong>Live Backend Integration:</strong>
-    Patient information, medical summaries and doctor reviews
-    are retrieved from the Flask backend.
-    </div>
+
+
     <section class="stats-grid">
 
         <div class="stat-card">
-            <div class="stat-icon">≡ƒæÑ</div>
+            <div class="stat-icon">👥</div>
             <div>
                 <p>Total Patients</p>
                 <h2 id="totalPatients">0</h2>
@@ -45,7 +42,7 @@
         </div>
 
         <div class="stat-card">
-            <div class="stat-icon">≡ƒôä</div>
+            <div class="stat-icon">📄</div>
             <div>
                 <p>Summaries Available</p>
                 <h2 id="totalSummaries">0</h2>
@@ -53,7 +50,7 @@
         </div>
 
         <div class="stat-card">
-            <div class="stat-icon">ΓÅ│</div>
+            <div class="stat-icon">⏳</div>
             <div>
                 <p>Pending Reviews</p>
                 <h2 id="pendingReviews">0</h2>
@@ -61,7 +58,7 @@
         </div>
 
         <div class="stat-card">
-            <div class="stat-icon">Γ£ô</div>
+            <div class="stat-icon">✓</div>
             <div>
                 <p>Reviewed</p>
                 <h2 id="reviewedPatients">0</h2>
@@ -125,7 +122,7 @@
                 <p id="detailId" class="detail-id"></p>
             </div>
 
-            <button id="closeDetails" class="close-btn">Γ£ò</button>
+            <button id="closeDetails" class="close-btn">✕</button>
         </div>
 
         <div class="details-grid">
@@ -151,8 +148,8 @@
             <h3>AI Medical Summary</h3>
             <p id="detailSummary"></p>
             <p class="summary-note">
-                This is illustrative sample text, not a real AI-generated
-                medical assessment. Clinical review is required.
+                AI-generated summaries are intended to assist doctors.
+                All medical information must be verified by a qualified doctor.
             </p>
         </div>
 
@@ -161,9 +158,10 @@
 </main>
 
 <footer>
-    ┬⌐ 2026 MediKiosk | Doctor Portal
+    © 2026 MediKiosk | Doctor Portal
 </footer>
 
+<script src="api.js"></script>
 <script src="doctor-dashboard.js"></script>
 </body>
 </html>

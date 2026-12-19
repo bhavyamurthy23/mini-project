@@ -1,7 +1,10 @@
+
 import re
 
 
-# ---------- COMMON SYMPTOMS ----------
+# ======================================
+# COMMON SYMPTOMS
+# ======================================
 
 SYMPTOMS = {
     "fever": r"\b(?:fever|feverish)\b",
@@ -17,25 +20,112 @@ SYMPTOMS = {
 }
 
 
-# ---------- MEDICAL LABELS ----------
+# ======================================
+# MEDICAL LABELS - ENGLISH AND KANNADA
+# ======================================
 
 LABELS = {
-    "symptoms": "symptoms?",
-    "allergies": "allerg(?:y|ies)",
-    "medications": "medications?|medicines?",
-    "previous": "previous illnesses|past medical history",
-    "other": "patient name|name|age|duration"
+
+    "symptoms": (
+        r"current symptoms|reported symptoms|symptoms|symptom|"
+        r"ಪ್ರಸ್ತುತ ಲಕ್ಷಣಗಳು"
+    ),
+
+    "duration": (
+        r"symptom duration|duration|"
+        r"ಲಕ್ಷಣಗಳ ಅವಧಿ"
+    ),
+
+    "severity": (
+        r"symptom severity|severity|"
+        r"ಲಕ್ಷಣಗಳ ತೀವ್ರತೆ"
+    ),
+
+    "allergies": (
+        r"known allergies|allergies|allergy|"
+        r"ತಿಳಿದಿರುವ ಅಲರ್ಜಿಗಳು"
+    ),
+
+    "medications": (
+        r"current medicines|current medications|"
+        r"taking medication|medications|medicines|medicine|"
+        r"ಪ್ರಸ್ತುತ ಔಷಧಿಗಳು"
+    ),
+
+    "previous": (
+        r"existing medical conditions|existing conditions|"
+        r"previous conditions|past medical history|"
+        r"previous illnesses|"
+        r"ಹಿಂದಿನ ಕಾಯಿಲೆಗಳು"
+    ),
+
+    "surgeries": (
+        r"previous surgeries|previous surgery|surgeries|surgery|"
+        r"ಹಿಂದಿನ ಶಸ್ತ್ರಚಿಕಿತ್ಸೆಗಳು"
+    ),
+
+    "family": (
+        r"family conditions|family medical history|"
+        r"ಕುಟುಂಬದ ವೈದ್ಯಕೀಯ ಇತಿಹಾಸ"
+    ),
+
+    "condition_details": r"condition details|ಕಾಯಿಲೆಗಳ ವಿವರಗಳು",
+
+    "surgery_details": r"surgery details",
+
+    "medication_details": r"medication details",
+
+    "allergy_details": r"allergy details",
+
+    "family_details": r"family details",
+
+    "other": (
+        r"patient name|name|age|additional details|"
+        r"consent|preferred language"
+    )
 }
 
 
-# ---------- EXTRACT LABELLED INFORMATION ----------
+# ======================================
+# PARSE MEDICAL HISTORY
+# ======================================
 
 def parse_history(text):
 
-    pattern = r"\b(?:" + "|".join(
-        f"(?P<{key}>{value})"
-        for key, value in LABELS.items()
-    ) + r")\s*:"
+    if not isinstance(text, str):
+        return {}, ""
+
+    # Ignore disclaimer
+    text = re.split(
+        r"Important notice|END OF SAMPLE DOCUMENT",
+        text,
+        flags=re.I
+    )[0]
+
+    # Remove general section headings
+    text = re.sub(
+        r"Patient Details|Medical History|"
+        r"Medication and Allergy Information",
+        "",
+        text,
+        flags=re.I
+    )
+
+    # Sort labels by length to match longer labels first
+    label_patterns = sorted(
+        LABELS.items(),
+        key=lambda item: len(item[1]),
+        reverse=True
+    )
+
+    pattern = (
+        r"(?<!\w)(?:"
+        + "|".join(
+            f"(?P<{key}>{value})"
+            for key, value in label_patterns
+        )
+        + r")\s*:?\s*"
+    )
 
     matches = list(re.finditer(pattern, text, re.I))
 
@@ -43,28 +133,33 @@ def parse_history(text):
 
     for i, match in enumerate(matches):
 
-        if i + 1 < len(matches):
-            end = matches[i + 1].start()
-        else:
-            end = len(text)
+        end = (
+            matches[i + 1].start()
+            if i + 1 < len(matches)
+            else len(text)
+        )
 
-        value = text[match.end():end].strip(" \n\t;,.")
+        value = text[match.end():end].strip(
+            " \n\t:;,."
+        )
 
         if value:
+            fields.setdefault(
+                match.lastgroup, []
+            ).append(value)
 
-            key = match.lastgroup
-
-            fields.setdefault(key, []).append(value)
-
-    if matches:
-        free_text = text[:matches[0].start()]
-    else:
-        free_text = text
+    free_text = (
+        text[:matches[0].start()]
+        if matches
+        else text
+    )
 
     return fields, free_text
 
 
-# ---------- FILTER PATIENT INFORMATION ----------
+# ======================================
+# FILTER PATIENT INFORMATION
+# ======================================
 
 def patient_clauses(text):
 
@@ -81,8 +176,6 @@ def patient_clauses(text):
         if not clause:
             continue
 
-        # Avoid confusing family history with patient history
-
         if re.search(
             r"\b(?:mother|father|sister|brother|son|"
             r"daughter|wife|husband|parents?|family|"
@@ -91,8 +184,6 @@ def patient_clauses(text):
             re.I
         ):
             continue
-
-        # Avoid uncertain or hypothetical statements
 
         if re.search(
             r"\b(?:possible|possibly|suspected|"
@@ -105,7 +196,9 @@ def patient_clauses(text):
         yield clause
 
 
-# ---------- NEGATION DETECTION ----------
+# ======================================
+# NEGATION DETECTION
+# ======================================
 
 def mentioned(clause, pattern):
 
@@ -143,7 +236,9 @@ def mentioned(clause, pattern):
     return False
 
 
-# ---------- REMOVE DUPLICATE INFORMATION ----------
+# ======================================
+# REMOVE DUPLICATE INFORMATION
+# ======================================
 
 def unique_join(values):
 
@@ -153,12 +248,13 @@ def unique_join(values):
     return "; ".join(dict.fromkeys(values))
 
 
-# ---------- GENERATE MEDICAL SUMMARY ----------
+# ======================================
+# GENERATE MEDICAL SUMMARY
+# ======================================
 
 def generate_summary(history_text):
 
     if not isinstance(history_text, str):
-
         raise TypeError(
             "Medical history must be a string"
         )
@@ -175,15 +271,97 @@ def generate_summary(history_text):
 
     fields, free_text = parse_history(text)
 
-    clauses = list(patient_clauses(free_text))
+    # ----------------------------------
+    # Clean values
+    # ----------------------------------
 
-    # ---------- 1. SYMPTOMS ----------
+    def clean_value(values, empty_phrases):
 
-    symptoms = unique_join(
-        fields.get("symptoms", [])
+        cleaned = []
+
+        for value in values:
+
+            value = value.strip(" :;,.")
+
+            if not value:
+                continue
+
+            normalized = value.lower().strip()
+
+            if normalized in [
+                "no", "none", "nil", "not available",
+                "ಇಲ್ಲ", "ನೋ"
+            ]:
+                cleaned.append("None reported")
+                continue
+
+            if any(
+                phrase.lower() in normalized
+                for phrase in empty_phrases
+            ):
+                cleaned.append("None reported")
+            else:
+                cleaned.append(value)
+
+        return unique_join(cleaned)
+
+    # ----------------------------------
+    # Connect Yes/No answers with details
+    # ----------------------------------
+
+    def get_medical_value(main_key, details_key):
+
+        main_values = fields.get(main_key, [])
+        detail_values = fields.get(details_key, [])
+
+        if detail_values:
+
+            valid_details = [
+                value.strip()
+                for value in detail_values
+                if value.strip().lower() not in [
+                    "not provided",
+                    "none",
+                    "no",
+                    "nil",
+                    "not available",
+                    "ಇಲ್ಲ",
+                    "ನೋ"
+                ]
+            ]
+
+            if valid_details:
+                return unique_join(valid_details)
+
+        if main_values:
+
+            value = main_values[-1].strip()
+            normalized = value.lower()
+
+            if normalized in [
+                "no", "none", "nil", "ಇಲ್ಲ", "ನೋ"
+            ]:
+                return "None reported"
+
+            if normalized in ["yes", "ಹೌದು"]:
+                return "Details not provided"
+
+            return value
+
+        return None
+
+    # ----------------------------------
+    # Symptoms
+    # ----------------------------------
+
+    symptoms = clean_value(
+        fields.get("symptoms", []),
+        ["not provided", "no symptom details"]
     )
 
     if not symptoms:
+
+        clauses = list(patient_clauses(free_text))
 
         found = [
             name
@@ -194,110 +372,101 @@ def generate_summary(history_text):
             )
         ]
 
-        symptoms = ", ".join(found) if found else None
+        symptoms = (
+            ", ".join(found)
+            if found
+            else None
+        )
 
-    # ---------- 2. ALLERGIES ----------
+    # ----------------------------------
+    # Duration
+    # ----------------------------------
 
-    allergies = list(
-        fields.get("allergies", [])
+    duration = clean_value(
+        fields.get("duration", []),
+        ["not provided"]
     )
 
-    # ---------- 3. MEDICATIONS ----------
+    # ----------------------------------
+    # Severity
+    # ----------------------------------
 
-    medications = list(
-        fields.get("medications", [])
+    severity = clean_value(
+        fields.get("severity", []),
+        ["not provided"]
     )
 
-    # ---------- 4. PREVIOUS ILLNESSES ----------
+    # ----------------------------------
+    # Allergies
+    # ----------------------------------
 
-    previous = list(
-        fields.get("previous", [])
+    allergies = get_medical_value(
+        "allergies",
+        "allergy_details"
     )
 
-    for clause in clauses:
+    # ----------------------------------
+    # Medications
+    # ----------------------------------
 
-                # Allergy extraction
+    medications = get_medical_value(
+        "medications",
+        "medication_details"
+    )
 
-        if re.fullmatch(
-            r"(?:no known allergies|no allergies)",
-            clause,
-            re.I
-        ):
-            allergies.append("No known allergies reported")
+    # ----------------------------------
+    # Previous conditions
+    # ----------------------------------
 
-        elif re.search(
-            r"\b(?:not allergic to|no allergy to|denies allergy to)\b",
-            clause,
-            re.I
-        ):
-            negative_allergy = re.sub(
-                r"^.*?\b(?:not allergic to|no allergy to|denies allergy to)\s*",
-                "No allergy to ",
-                clause,
-                flags=re.I
-            )
-            allergies.append(negative_allergy.strip() + " reported")
+    previous = get_medical_value(
+        "previous",
+        "condition_details"
+    )
 
-        elif re.search(r"\ballergic to\b", clause, re.I):
-            allergies.append(clause)
-        # Medication extraction
+    # ----------------------------------
+    # Previous surgeries
+    # ----------------------------------
 
-        if re.fullmatch(
-            r"(?:not taking any medications?|"
-            r"no (?:current )?medications?|"
-            r"not on any medications?)",
-            clause,
-            re.I
-        ):
+    surgeries = get_medical_value(
+        "surgeries",
+        "surgery_details"
+    )
 
-            medications.append("None reported")
+    # ----------------------------------
+    # Family medical history
+    # ----------------------------------
 
-        elif re.search(
-            r"\b(?:taking|currently on|"
-            r"currently using|prescribed|"
-            r"no (?:current )?medications?)\b",
-            clause,
-            re.I
-        ):
+    family = get_medical_value(
+        "family",
+        "family_details"
+    )
 
-            medications.append(clause)
-
-        # Previous illness extraction
-
-        if re.fullmatch(
-            r"(?:no (?:known )?previous illnesses|"
-            r"no past medical history)",
-            clause,
-            re.I
-        ):
-
-            previous.append("None reported")
-
-        elif re.search(
-            r"\b(?:history of|previously had|"
-            r"past illness|previous illnesses|"
-            r"past medical history)\b",
-            clause,
-            re.I
-        ):
-
-            previous.append(clause)
-
-    # ---------- 5. STRUCTURED SUMMARY ----------
+    # ==================================
+    # STRUCTURED SUMMARY
+    # ==================================
 
     summary = (
         "PATIENT CASE HISTORY\n"
         "--------------------\n"
         f"Symptoms: {symptoms or 'Not reported'}\n"
-        f"Allergies: {unique_join(allergies) or 'Not reported'}\n"
-        f"Medications: {unique_join(medications) or 'Not reported'}\n"
-        f"Previous Illnesses: {unique_join(previous) or 'Not reported'}"
+        f"Duration: {duration or 'Not reported'}\n"
+        f"Severity: {severity or 'Not reported'}\n"
+        f"Allergies: {allergies or 'Not reported'}\n"
+        f"Medications: {medications or 'Not reported'}\n"
+        f"Previous Conditions: {previous or 'Not reported'}\n"
+        f"Previous Surgeries: {surgeries or 'Not reported'}\n"
+        f"Family Medical History: {family or 'Not reported'}"
     )
 
-    return summary + "\n\nNote: AI-generated summary. Requires doctor review."
+    return (
+        summary
+        + "\n\nNote: AI-generated summary. Requires doctor review."
+    )
 
 
-# ---------- TEST AI PROCESSOR ----------
+# ======================================
+# TEST AI PROCESSOR
+# ======================================
 
 if __name__ == "__main__":
 

@@ -421,3 +421,35 @@ footer {
         padding: 14px;
     }
 }
+/* Ensure hidden sections stay hidden */
+[hidden] {
+    display: none !important;
+}
+/* Patient Login - Show/Hide Password */
+
+.password-wrapper {
+    position: relative;
+    display: flex;
+    align-items: center;
+    width: 100%;
+}
+
+.password-wrapper input {
+    width: 100%;
+    padding-right: 65px;
+}
+
+.toggle-password {
+    position: absolute;
+    right: 12px;
+    background: transparent;
+    border: none;
+    color: #0f766e;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 6px;
+}
+
+.toggle-password:hover {
+    color: #0d9488;
+}

@@ -1,11 +1,9 @@
+
 // ======================================
 // MEDIKIOSK PATIENT REGISTRATION
-// FRONTEND + FLASK BACKEND INTEGRATION
+// BACKEND API INTEGRATION
 // ======================================
-
-const API_URL = "http://127.0.0.1:5000/api/patients";
-
-// Get HTML elements
+console.log("REGISTER.JS IS RUNNING");
 const registrationForm = document.getElementById("registrationForm");
 
 const fullName = document.getElementById("fullName");
@@ -14,13 +12,16 @@ const age = document.getElementById("age");
 const mobile = document.getElementById("mobile");
 const consent = document.getElementById("consent");
 
+const password = document.getElementById("password");
+const confirmPassword = document.getElementById("confirmPassword");
+
 const successMessage = document.getElementById("successMessage");
 const successText = document.getElementById("successText");
+const registrationError = document.getElementById("registrationError");
 
 const submitButton = registrationForm.querySelector(
     'button[type="submit"]'
 );
-
 
 // ======================================
 // 1. PREVENT FUTURE DATE OF BIRTH
@@ -36,7 +37,6 @@ const localToday = [
 
 dob.max = localToday;
 
-
 // ======================================
 // 2. AUTOMATIC AGE CALCULATION
 // ======================================
@@ -48,10 +48,8 @@ dob.addEventListener("change", function () {
     const birthDate = new Date(dob.value + "T00:00:00");
 
     if (!dob.value || dob.value > localToday) {
-
         document.getElementById("dobError").textContent =
             "Please select a valid date of birth.";
-
         return;
     }
 
@@ -65,10 +63,8 @@ dob.addEventListener("change", function () {
 
     if (
         monthDifference < 0 ||
-        (
-            monthDifference === 0 &&
-            currentDate.getDate() < birthDate.getDate()
-        )
+        (monthDifference === 0 &&
+            currentDate.getDate() < birthDate.getDate())
     ) {
         calculatedAge--;
     }
@@ -76,9 +72,7 @@ dob.addEventListener("change", function () {
     age.value = calculatedAge + " years";
 
     document.getElementById("dobError").textContent = "";
-
 });
-
 
 // ======================================
 // 3. MOBILE NUMBER INPUT
@@ -89,17 +83,33 @@ mobile.addEventListener("input", function () {
     mobile.value = mobile.value.replace(/\D/g, "").slice(0, 10);
 
     document.getElementById("mobileError").textContent = "";
-
 });
 
+// ======================================
+// 4. PASSWORD INPUT VALIDATION
+// ======================================
+
+password.addEventListener("input", function () {
+    document.getElementById("passwordError").textContent = "";
+    document.getElementById("confirmPasswordError").textContent = "";
+});
+
+confirmPassword.addEventListener("input", function () {
+    document.getElementById("confirmPasswordError").textContent = "";
+});
 
 // ======================================
-// 4. REGISTRATION FORM SUBMISSION
+// 5. REGISTRATION FORM SUBMISSION
 // ======================================
 
 registrationForm.addEventListener("submit", async function (event) {
 
     event.preventDefault();
+    console.log("FORM SUBMISSION STARTED");
+
+    window.addEventListener("beforeunload", function () {
+        console.log("REGISTRATION PAGE IS RELOADING");
+    });
 
     // Clear previous errors
 
@@ -107,9 +117,12 @@ registrationForm.addEventListener("submit", async function (event) {
     document.getElementById("dobError").textContent = "";
     document.getElementById("mobileError").textContent = "";
     document.getElementById("consentError").textContent = "";
+    document.getElementById("passwordError").textContent = "";
+    document.getElementById("confirmPasswordError").textContent = "";
+
+    registrationError.textContent = "";
 
     let isValid = true;
-
 
     // Validate name
 
@@ -119,190 +132,157 @@ registrationForm.addEventListener("submit", async function (event) {
         fullName.value.trim().length < 2 ||
         !namePattern.test(fullName.value.trim())
     ) {
-
         document.getElementById("nameError").textContent =
             "Please enter a valid full name.";
 
         isValid = false;
     }
 
-
     // Validate date of birth
 
     if (!dob.value || dob.value > localToday) {
-
         document.getElementById("dobError").textContent =
             "Please select a valid date of birth.";
 
         isValid = false;
     }
 
-
     // Validate mobile number
 
     const mobilePattern = /^[6-9][0-9]{9}$/;
 
     if (!mobilePattern.test(mobile.value)) {
-
         document.getElementById("mobileError").textContent =
             "Enter a valid 10-digit Indian mobile number.";
 
         isValid = false;
     }
 
+    // Validate password
 
-    // Validate required fields
-
-    if (!registrationForm.checkValidity()) {
-
-        registrationForm.reportValidity();
+    if (password.value.length < 8) {
+        document.getElementById("passwordError").textContent =
+            "Password must contain at least 8 characters.";
 
         isValid = false;
     }
 
+    // Validate confirm password
+
+    if (password.value !== confirmPassword.value) {
+        document.getElementById("confirmPasswordError").textContent =
+            "Passwords do not match.";
+
+        isValid = false;
+    }
+
+    // Validate required fields
+
+    if (!registrationForm.checkValidity()) {
+        registrationForm.reportValidity();
+        isValid = false;
+    }
 
     // Validate consent
 
     if (!consent.checked) {
-
         document.getElementById("consentError").textContent =
             "Please provide your consent before continuing.";
 
         isValid = false;
     }
 
-
     if (!isValid) {
         return;
     }
 
+    // ======================================
+    // 6. PREPARE BACKEND DATA
+    // ======================================
+
+    const patientData = {
+        name: fullName.value.trim(),
+        dob: dob.value,
+        gender: document.getElementById("gender").value,
+        phone: mobile.value.trim(),
+        email: document.getElementById("email").value.trim(),
+        language: document.getElementById("language").value,
+        address: document.getElementById("address").value.trim(),
+        consent: consent.checked,
+        password: password.value
+    };
 
     // ======================================
-    // 5. PREPARE PATIENT DATA
+    // 7. SEND DATA TO FLASK BACKEND
     // ======================================
 
-     const birthParts = dob.value.split("-").map(Number);
-
-       const birthYear = birthParts[0];
-       const birthMonth = birthParts[1];
-       const birthDay = birthParts[2];
-
-       const currentDate = new Date();     
-
-let calculatedAge =
-    currentDate.getFullYear() - birthYear;
-
-if (
-    currentDate.getMonth() + 1 < birthMonth ||
-    (
-        currentDate.getMonth() + 1 === birthMonth &&
-        currentDate.getDate() < birthDay
-    )
-) {
-    calculatedAge--;
-}
-console.log("DOB value:", dob.value);
-console.log("Age field:", age.value);
-console.log("Calculated age:", calculatedAge);
-
-const patientData = {
-
-    name: fullName.value.trim(),
-
-    dob: dob.value,
-
-    gender: document.getElementById("gender").value,
-
-    phone: mobile.value.trim(),
-
-    email: document.getElementById("email").value.trim(),
-
-    language: document.getElementById("language").value,
-
-    address: document.getElementById("address").value.trim(),
-
-    consent: document.getElementById("consent").checked
-
-};
-
-    // ======================================
-    // 6. SEND DATA TO FLASK BACKEND
-    // ======================================
+    submitButton.disabled = true;
+    submitButton.textContent = "Registering...";
 
     try {
 
-        submitButton.disabled = true;
-        submitButton.textContent = "Registering...";
-
-        const response = await fetch(API_URL, {
-
-            method: "POST",
-
-            headers: {
-                "Content-Type": "application/json"
-            },
-
-            body: JSON.stringify(patientData)
-
-        });
-
-        const result = await response.json();
-        
-        sessionStorage.setItem(
-                 "patient_id",
-                  result.patient_id
+        const response = await apiPost(
+            "/api/patients",
+            patientData
         );
 
-        if (!response.ok) {
+        if (!response || !response.patient_id) {
             throw new Error(
-                result.error || "Patient registration failed."
+                "Registration response is incomplete. Please try again."
             );
         }
 
+       // Registration successful
+        console.log("Patient registered successfully.");
 
-        // ======================================
-        // 7. SHOW SUCCESS MESSAGE
-        // ======================================
+        // Clear password fields
+        password.value = "";
+        confirmPassword.value = "";
 
-        registrationForm.hidden = true;
+        // Redirect to patient login
+        window.location.replace(
+            "/mini-project/frontend/patient-login.html"
+        );
 
-        successMessage.hidden = false;
-
-        successText.textContent =
-            "Thank you, " + patientData.name +
-            "! Your patient registration was successful. " +
-            "Your Patient ID is " + result.patient_id + ".";
-
-        console.log("Patient registered successfully!");
-        console.log("Patient ID:", result.patient_id);
-
-    }
-
-    catch (error) {
+        return;
+        
+    } catch (error) {
 
         console.error("Registration error:", error);
 
-        alert("Registration Error: " + error.message);
+        registrationError.textContent = error.message;
 
+    } finally {
+
+    if (!successMessage.hidden) {
+        submitButton.disabled = true;
+    } else {
         submitButton.disabled = false;
-        submitButton.textContent = "Create Patient Profile →";
-
+        submitButton.innerHTML =
+            'Create Patient Profile <span>→</span>';
     }
 
-});
-
-
-// ======================================
-// 8. GO TO PATIENT DASHBOARD
-// ======================================
-
-document.getElementById("backButton").addEventListener("click", function () {
-
-    window.location.href = "dashboard.html";
+}
 
 });
 
+// ======================================
+// SHOW / HIDE PASSWORD
+// ======================================
 
-// ======================================
-// END OF MEDIKIOSK REGISTRATION
-// ======================================
+function setupPasswordToggle(inputId, buttonId) {
+    const passwordInput = document.getElementById(inputId);
+    const toggleButton = document.getElementById(buttonId);
+
+    if (!passwordInput || !toggleButton) return;
+
+    toggleButton.addEventListener("click", function () {
+        const isHidden = passwordInput.type === "password";
+
+        passwordInput.type = isHidden ? "text" : "password";
+        toggleButton.textContent = isHidden ? "Hide" : "Show";
+    });
+}
+
+setupPasswordToggle("password", "togglePassword");
+setupPasswordToggle("confirmPassword", "toggleConfirmPassword");

@@ -1,11 +1,16 @@
-﻿const loginForm = document.getElementById("doctorLoginForm");
+
+const loginForm = document.getElementById("doctorLoginForm");
 const emailInput = document.getElementById("doctorEmail");
 const passwordInput = document.getElementById("doctorPassword");
 const togglePassword = document.getElementById("togglePassword");
 const loginMessage = document.getElementById("loginMessage");
 
-// Show and hide password
+// ======================================
+// SHOW AND HIDE PASSWORD
+// ======================================
+
 togglePassword.addEventListener("click", function () {
+
     if (passwordInput.type === "password") {
         passwordInput.type = "text";
         togglePassword.textContent = "Hide";
@@ -15,57 +20,93 @@ togglePassword.addEventListener("click", function () {
     }
 });
 
-// Doctor login using Flask API
+
+// ======================================
+// DOCTOR LOGIN API
+// ======================================
+
 loginForm.addEventListener("submit", async function (event) {
+
     event.preventDefault();
 
     const email = emailInput.value.trim();
     const password = passwordInput.value;
 
-    if (!email || !password) {
-        loginMessage.textContent = "Please enter your email and password.";
+    loginMessage.textContent = "";
+
+    if (!email || !password.trim()) {
+        loginMessage.textContent =
+            "Please enter your email and password.";
+
         loginMessage.style.color = "#dc2626";
         return;
     }
 
-    const loginButton = loginForm.querySelector(".login-btn");
-    loginButton.disabled = true;
-    loginButton.textContent = "Logging in...";
+    const submitButton = loginForm.querySelector(
+        'button[type="submit"]'
+    );
 
+    const originalText = submitButton
+        ? submitButton.textContent
+        : "";
+
+    if (submitButton) {
+        submitButton.disabled = true;
+        submitButton.textContent = "Logging in...";
+    }
     try {
-        const response = await fetch("/api/doctor/login", {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json"
-            },
-            credentials: "same-origin",
-            body: JSON.stringify({
-                email: email,
-                password: password
-            })
-        });
 
-        const result = await response.json();
-
-        if (response.ok) {
-            loginMessage.textContent =
-                "Login successful! Opening dashboard...";
-            loginMessage.style.color = "#15803d";
-
-            window.location.href = "/doctor-dashboard.html";
-        } else {
-            loginMessage.textContent =
-                result.error || "Invalid email or password.";
-            loginMessage.style.color = "#dc2626";
+    const response = await apiPost(
+        "/api/doctor/login",
+        {
+            email: email,
+            password: password
         }
+    );
 
-    } catch (error) {
+    // Check backend response
+    if (!response || !response.doctor ||
+        !response.doctor.email || !response.doctor.name) {
+
+        throw new Error("Invalid login response from server.");
+    }
+
+    // Clear previous patient session
+    sessionStorage.removeItem("patient_id");
+    sessionStorage.removeItem("patient_name");
+    sessionStorage.removeItem("history_id");
+    sessionStorage.removeItem("selected_patient_id");
+
+    // Store doctor details
+    sessionStorage.setItem(
+        "doctor_email",
+        response.doctor.email
+    );
+
+    sessionStorage.setItem(
+        "doctor_name",
+        response.doctor.name
+    );
+
+    loginMessage.textContent =
+        "Login successful! Opening dashboard...";
+
+    loginMessage.style.color = "#15803d";
+
+    setTimeout(function () {
+        window.location.href = "doctor-dashboard.html";
+    }, 1000);
+
+    }  catch (error) {
+
         loginMessage.textContent =
-            "Unable to connect to the server. Please try again.";
+            error.message || "Login failed. Please try again.";
+
         loginMessage.style.color = "#dc2626";
 
-    } finally {
-        loginButton.disabled = false;
-        loginButton.textContent = "Login to Dashboard →";
+        if (submitButton) {
+            submitButton.disabled = false;
+            submitButton.textContent = originalText;
+        }
     }
 });
