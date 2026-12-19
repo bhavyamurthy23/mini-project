@@ -4,7 +4,7 @@
 // =====================================
 
 // Flask backend URL
-const API_BASE_URL = "http://127.0.0.1:5000";
+const API_BASE_URL = "https://mini-project-00zo.onrender.com";
 
 // Common function for API requests
 async function apiRequest(endpoint, options = {}) {
