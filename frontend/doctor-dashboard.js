@@ -261,6 +261,7 @@ async function loadPatientInformation(patient) {
 // LOAD ALL REGISTERED PATIENTS
 // ======================================
 
+
 async function loadDashboard() {
     tableBody.innerHTML = `
         <tr>
@@ -278,15 +279,27 @@ async function loadDashboard() {
         patients.length = 0;
         totalSummaryCount = 0;
 
-        await Promise.all(
-            registeredPatients.map(async patient => {
-                await loadPatientInformation(patient);
-                patients.push(patient);
-            })
-        );
+        // Show patient list immediately
+        registeredPatients.forEach(patient => {
+            patient.id = patient.patient_id ?? patient.id;
+            patient.status = "Pending Review";
+            patient.summary = "";
+            patient.symptoms = "Not available";
+            patients.push(patient);
+        });
 
         updateStatistics();
         displayPatients();
+
+        // Load history and summaries in the background
+        await Promise.all(
+            patients.map(async patient => {
+                await loadPatientInformation(patient);
+
+                updateStatistics();
+                displayPatients();
+            })
+        );
 
     } catch (error) {
         tableBody.replaceChildren();
@@ -298,6 +311,7 @@ async function loadDashboard() {
         console.error("Dashboard loading error:", error);
     }
 }
+
 
 // ======================================
 // SEARCH AND FILTER
