@@ -800,6 +800,7 @@ def get_patient_summaries(patient_id):
 # MEDICAL DOCUMENT UPLOAD API
 # ======================================
 
+
 @app.route(
     "/api/patients/<int:patient_id>/documents",
     methods=["POST"]
@@ -810,34 +811,29 @@ def upload_medical_document(patient_id):
     patient = database.get_patient(patient_id)
 
     if patient is None:
-        return jsonify({
-            "error": "Patient not found"
-        }), 404
+        return jsonify({"error": "Patient not found"}), 404
 
     if "file" not in request.files:
-        return jsonify({
-            "error": "No file uploaded"
-        }), 400
+        return jsonify({"error": "No file uploaded"}), 400
 
     file = request.files["file"]
 
     if not file or not file.filename:
-        return jsonify({
-            "error": "Please select a file"
-        }), 400
+        return jsonify({"error": "Please select a file"}), 400
 
     safe_name = secure_filename(file.filename)
 
     if "." not in safe_name:
-        return jsonify({
-            "error": "Invalid file type"
-        }), 400
+        return jsonify({"error": "Invalid file type"}), 400
 
     extension = safe_name.rsplit(".", 1)[1].lower()
 
     if extension not in ALLOWED_EXTENSIONS:
+        return jsonify({"error": "File type not allowed"}), 400
+
+    if extension == "doc":
         return jsonify({
-            "error": "File type not allowed"
+            "error": "Old .doc files are not supported. Please upload PDF or DOCX."
         }), 400
 
     language = request.form.get(
@@ -849,7 +845,6 @@ def upload_medical_document(patient_id):
             "error": "Unsupported report language"
         }), 400
 
-    # Create unique filename
     stored_name = f"{uuid.uuid4().hex}_{safe_name}"
     file_path = os.path.join(UPLOAD_FOLDER, stored_name)
 
@@ -861,83 +856,16 @@ def upload_medical_document(patient_id):
         medical_info = None
         summary = None
 
-        # Step 1: Extract text from uploaded document
-        if extension in {"png", "jpg", "jpeg"}:
+        processing_status = "Document uploaded; text extraction pending"
 
-            app.logger.info(
-                "Starting %s OCR for %s",
-                language,
-                safe_name
-            )
-
-            extracted_text = extract_text(
-                file_path,
-                language
-            )
-
-        elif extension in {"pdf", "docx"}:
-
-            app.logger.info(
-                "Extracting text from %s",
-                safe_name
-            )
-
-            extracted_text = extract_document_text(file_path)
-
-        elif extension == "doc":
-
-            raise ValueError(
-                "Old .doc files are not supported yet. "
-                "Please upload a PDF or DOCX file."
-            )
-
-        if not extracted_text or not extracted_text.strip():
-            raise ValueError(
-                "No text found in uploaded document"
-            )
-
-        if (
-            language in {"kannada", "hindi"}
-            and not TRANSLATION_AVAILABLE
-        ):
-            return jsonify({
-                "error": "Voice translation is unavailable. "
-                         "Please use English or install the required AI dependencies."
-            }), 503
-
-        # Step 2: Translate report into English
-        if language == "english":
-            english_text = extracted_text
-
-        elif language == "kannada":
-            english_text = translate_to_english(
-                extracted_text,
-                "kn-IN"
-            )
-
-        elif language == "hindi":
-            english_text = translate_to_english(
-                extracted_text,
-                "hi-IN"
-            )
-
-        if not english_text:
-            raise ValueError(
-                "Medical report translation failed"
-            )
-
-        # Step 3: Extract medical information
-        medical_info = extract_medical_info(english_text)
-
-        # Step 4: Generate medical summary draft
-        summary = generate_medical_summary(medical_info)
-
-        # Save document details and original OCR text
-        document_type = request.form.get("document_type") or None
-        document_date = request.form.get("document_date") or None
+        # Step 1: Save original document to Supabase Storage
 
         storage_path = f"{patient_id}/{stored_name}"
-        mime_type = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+
+        mime_type = (
+            mimetypes.guess_type(safe_name)[0]
+            or "application/octet-stream"
+        )
 
         with open(file_path, "rb") as uploaded_file:
             file_bytes = uploaded_file.read()
@@ -950,6 +878,93 @@ def upload_medical_document(patient_id):
                 "upsert": "false"
             }
         )
+
+        app.logger.info(
+            "Document saved to Supabase Storage: %s",
+            storage_path
+        )
+
+        # Step 2: Attempt text extraction
+
+        try:
+            if extension in {"png", "jpg", "jpeg"}:
+                extracted_text = extract_text(
+                    file_path,
+                    language
+                )
+
+            elif extension in {"pdf", "docx"}:
+                extracted_text = extract_document_text(file_path)
+
+        except Exception:
+            app.logger.exception(
+                "Text extraction unavailable for %s",
+                safe_name
+            )
+
+            processing_status = (
+                "Document uploaded successfully. "
+                "Text extraction is pending."
+            )
+
+        if extracted_text and extracted_text.strip():
+
+            # Step 3: Translate text when possible
+
+            if language == "english":
+                english_text = extracted_text
+
+            elif TRANSLATION_AVAILABLE:
+                try:
+                    lang_code = (
+                        "kn-IN" if language == "kannada"
+                        else "hi-IN"
+                    )
+
+                    english_text = translate_to_english(
+                        extracted_text,
+                        lang_code
+                    )
+
+                except Exception:
+                    app.logger.exception(
+                        "Medical document translation failed"
+                    )
+
+            # Step 4: Generate medical information and summary
+
+            if english_text:
+                try:
+                    medical_info = extract_medical_info(
+                        english_text
+                    )
+
+                    summary = generate_medical_summary(
+                        medical_info
+                    )
+
+                    processing_status = "Text extracted successfully"
+
+                except Exception:
+                    app.logger.exception(
+                        "Medical analysis failed"
+                    )
+
+                    processing_status = (
+                        "Document uploaded. "
+                        "AI analysis is pending."
+                    )
+
+            else:
+                processing_status = (
+                    "Document uploaded. "
+                    "Translation is pending."
+                )
+
+        # Step 5: Save document details in PostgreSQL
+
+        document_type = request.form.get("document_type") or None
+        document_date = request.form.get("document_date") or None
 
         document_id = database.add_medical_document(
             patient_id,
@@ -967,20 +982,12 @@ def upload_medical_document(patient_id):
             "file_name": safe_name,
             "language": language,
             "extracted_text": extracted_text,
-            "english_text": english_text if extracted_text else None,
-            "medical_info": medical_info if extracted_text else None,
-            "summary": summary if extracted_text else None,
+            "english_text": english_text,
+            "medical_info": medical_info,
+            "summary": summary,
+            "processing_status": processing_status,
             "review_status": "Pending doctor review"
         }), 201
-
-    except ValueError as error:
-
-        if os.path.exists(file_path):
-            os.remove(file_path)
-
-        return jsonify({
-            "error": str(error)
-        }), 400
 
     except Exception:
 
@@ -992,8 +999,9 @@ def upload_medical_document(patient_id):
         )
 
         return jsonify({
-            "error": "Unable to process or save medical document"
+            "error": "Unable to save medical document. Please try again."
         }), 500
+
 
 
 # ======================================
