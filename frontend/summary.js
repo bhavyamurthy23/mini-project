@@ -100,36 +100,24 @@ function displayHistory(historyRecords) {
     const historyText = latestHistory.history_text || "";
 
     // Extract fields even when multiple fields are on one line.
+    
     function extractField(labels) {
 
         const allLabels = [
             "Current Symptoms", "Symptoms", "Reported Symptoms",
             "ಪ್ರಸ್ತುತ ಲಕ್ಷಣಗಳು",
-
-            "Symptom Duration", "Duration",
-            "ಲಕ್ಷಣಗಳ ಅವಧಿ",
-
-            "Symptom Severity", "Severity",
-            "ಲಕ್ಷಣಗಳ ತೀವ್ರತೆ",
-
+            "Symptom Duration", "Duration", "ಲಕ್ಷಣಗಳ ಅವಧಿ",
+            "Symptom Severity", "Severity", "ಲಕ್ಷಣಗಳ ತೀವ್ರತೆ",
             "Existing Medical Conditions", "Previous Conditions",
             "ಹಿಂದಿನ ಕಾಯಿಲೆಗಳು",
-
             "Condition Details",
-
             "Previous Surgeries", "Previous Surgery",
             "ಹಿಂದಿನ ಶಸ್ತ್ರಚಿಕಿತ್ಸೆಗಳು",
-
             "Surgery Details",
-
             "Current Medications", "Taking Medication",
             "ಪ್ರಸ್ತುತ ಔಷಧಿಗಳು",
-
             "Medication Details",
-
-            "Known Allergies",
-            "ತಿಳಿದಿರುವ ಅಲರ್ಜಿಗಳು",
-
+            "Known Allergies", "ತಿಳಿದಿರುವ ಅಲರ್ಜಿಗಳು",
             "Allergy Details"
         ];
 
@@ -141,15 +129,15 @@ function displayHistory(historyRecords) {
 
             const nextLabels = allLabels
                 .filter(item => item !== label)
-                .map(item =>
-                    item.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
-                )
+                .map(item => item.replace(
+                    /[.*+?^${}()|[\]\\]/g, "\\$&"
+                ))
                 .join("|");
 
             const regex = new RegExp(
                 "(?:^|\\s)" + escaped +
                 "\\s*:\\s*([\\s\\S]*?)(?=\\s+(?:" +
-                nextLabels + ")\\s*:|$)",
+                nextLabels + ")(?:\\s*:|\\s|$)|$)",
                 "i"
             );
 
