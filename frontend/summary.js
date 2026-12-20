@@ -349,7 +349,7 @@ async function loadDocuments(patientId) {
             actions.className = "document-actions";
 
             const documentUrl =
-                `http://127.0.0.1:5000/api/documents/${medicalDocument.document_id}/view`;
+                `${API_BASE_URL}/api/documents/${medicalDocument.document_id}/view`;
 
             // View button
             const viewButton = document.createElement("a");
