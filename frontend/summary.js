@@ -200,12 +200,29 @@ function displayHistory(historyRecords) {
             "ಲಕ್ಷಣಗಳ ತೀವ್ರತೆ"
         ]);
 
-    summaryConditions.textContent =
-        cleanAnswer(extractField([
-            "Existing Medical Conditions",
-            "Previous Conditions",
-            "ಹಿಂದಿನ ಕಾಯಿಲೆಗಳು"
-        ]));
+    const conditionAnswer = extractField([
+    "Existing Medical Conditions",
+    "Previous Conditions",
+    "ಹಿಂದಿನ ಕಾಯಿಲೆಗಳು"
+    ]);
+
+    const conditionDetails = extractField([
+        "Condition Details"
+    ]);
+
+    if (conditionAnswer.trim().toLowerCase() === "yes" ||
+        conditionAnswer.trim().toLowerCase() === "ಹೌದು") {
+
+        summaryConditions.textContent =
+            conditionDetails !== "Not available"
+                ? conditionDetails
+                : "Yes - details not provided";
+
+    } else {
+
+        summaryConditions.textContent =
+            cleanAnswer(conditionAnswer);
+    }
 
     summarySurgeries.textContent =
         cleanAnswer(extractField([
