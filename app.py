@@ -12,6 +12,13 @@ from werkzeug.utils import secure_filename
 from flask_cors import CORS
 
 import database
+from supabase import create_client
+import mimetypes
+
+SUPABASE_URL = os.environ.get("SUPABASE_URL")
+SUPABASE_SERVICE_ROLE_KEY = os.environ.get("SUPABASE_SERVICE_ROLE_KEY")
+
+supabase = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 from ai_module import ai_processor
 from ai_module.ocr.multilingual_ocr import extract_text
 from ai_module.document_extraction import extract_document_text
@@ -929,11 +936,26 @@ def upload_medical_document(patient_id):
         document_type = request.form.get("document_type") or None
         document_date = request.form.get("document_date") or None
 
+        storage_path = f"{patient_id}/{stored_name}"
+        mime_type = mimetypes.guess_type(safe_name)[0] or "application/octet-stream"
+
+        with open(file_path, "rb") as uploaded_file:
+            file_bytes = uploaded_file.read()
+
+        supabase.storage.from_("medical-documents").upload(
+            storage_path,
+            file_bytes,
+            file_options={
+                "content-type": mime_type,
+                "upsert": "false"
+            }
+        )
+
         document_id = database.add_medical_document(
             patient_id,
             safe_name,
             document_type,
-            file_path,
+            storage_path,
             extracted_text,
             document_date
         )
@@ -1051,18 +1073,24 @@ def view_medical_document(document_id):
             "error": "You cannot access another patient's document."
         }), 403
 
-    file_path = document["file_path"]
+        
+    storage_path = document["file_path"]
 
-    if not os.path.isfile(file_path):
-        return jsonify({
-            "error": "PDF file not found on server"
-        }), 404
+    try:
+        file_bytes = supabase.storage.from_("medical-documents").download(storage_path)
 
-    return send_from_directory(
-    os.path.dirname(file_path),
-    os.path.basename(file_path),
-    as_attachment=request.args.get("download") == "1"
-    )
+        mime_type = mimetypes.guess_type(storage_path)[0] or "application/octet-stream"
+
+        return send_file(
+            BytesIO(file_bytes),
+            mimetype=mime_type,
+            as_attachment=request.args.get("download") == "1",
+            download_name=os.path.basename(storage_path).split("_", 1)[-1]
+        )
+
+    except Exception:
+        app.logger.exception("Failed to retrieve document from Supabase Storage")
+        return jsonify({"error": "Document could not be retrieved from storage."}), 404
 
 
 
