@@ -176,14 +176,20 @@ def frontend_pages(filename):
 # CORS AND DATABASE INITIALIZATION
 # ======================================
 
+ALLOWED_FRONTEND_ORIGINS = [
+    origin.strip()
+    for origin in os.environ.get(
+        "FRONTEND_URL",
+        "http://127.0.0.1:5500"
+    ).split(",")
+    if origin.strip()
+]
+
 CORS(
     app,
     resources={
         r"/api/*": {
-            "origins": os.environ.get(
-                "FRONTEND_URL",
-                "http://127.0.0.1:5500"
-            )
+            "origins": ALLOWED_FRONTEND_ORIGINS
         }
     },
     supports_credentials=True
