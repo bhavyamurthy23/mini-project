@@ -240,9 +240,7 @@ registrationForm.addEventListener("submit", async function (event) {
         confirmPassword.value = "";
 
         // Redirect to patient login
-        window.location.replace(
-            "/mini-project/frontend/patient-login.html"
-        );
+       window.location.replace("/patient-login.html");
 
         return;
         
